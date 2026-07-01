@@ -1,0 +1,22 @@
+# Node
+node_modules/
+npm-debug.log*
+
+# Runtime data — generated on first use
+aip_dids.json
+aip_audit.jsonl
+aip_conversations.jsonl
+aip_nullifiers.json
+
+# Test artifacts
+coverage/
+.nyc_output/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
