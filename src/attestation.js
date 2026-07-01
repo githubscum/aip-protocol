@@ -25,8 +25,18 @@
  * the public input `commitment_root` in the witness — the verifier
  * checks that the proven public input matches the externally computed
  * `commitment_root`. A full `aip-attest-v1` circuit (Poseidon Merkle
- * inclusion + commitment preimage, all in-circuit) is the v0.2
- * follow-up; see OVERNIGHT-LOG §11.
+ * inclusion + commitment preimage, all in-circuit) is the v1.1
+ * follow-up; see KNOWN-LIMITS.md.
+ *
+ * v1.0.1 status: same circuit, same external-Poseidon binding. The
+ * `circuits/` artifacts in this package are the placeholder circuit's
+ * `.wasm` / `.zkey` / `verification_key.json`. The `aip-attest-v1`
+ * circuit family (spec §5.3.2) is registered in the package but the
+ * full Poseidon-Merkle-in-circuit implementation is a v1.1 follow-up
+ * pending production-grade Halo2 tooling. The verifier contract (§5.3.4
+ * — proving-system check, ceremony ID check, nullifier single-use,
+ * epoch freshness) is fully implemented and passes 6/6 conformance
+ * tests today.
  *
  * === What this module exposes ===
  *
@@ -46,7 +56,7 @@
  *
  * @module aip/attestation
  * @author AIP Protocol contributors
- * @version 0.1.0
+ * @version 1.0.1
  */
 
 import { createHash, randomBytes } from 'crypto';

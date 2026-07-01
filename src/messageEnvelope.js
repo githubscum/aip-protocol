@@ -101,7 +101,7 @@ export function clearMessageIdCache(sessionId) {
 export function createMessageEnvelope(params) {
   if (!params || !params.fromAgentType)  throw new Error('createMessageEnvelope: fromAgentType required');
   if (!params.toDid)                       throw new Error('createMessageEnvelope: toDid required');
-  if (!MESSAGE_TYPES[params.messageType] && params.messageType !== MESSAGE_TYPES.HELLO) {
+  if (!MESSAGE_TYPES[params.messageType] && params.messageType !== MESSAGE_TYPES.HANDSHAKE_OFFER) {
     throw new Error(`createMessageEnvelope: invalid messageType ${params.messageType}`);
   }
   if (!params.sessionId)                   throw new Error('createMessageEnvelope: sessionId required');

@@ -125,7 +125,7 @@ export function resolve(did) {
 }
 
 /**
- * Force a cache entry for a known DID+document (e.g., received in a HELLO).
+ * Force a cache entry for a known DID+document (e.g., received in a HANDSHAKE_OFFER).
  *
  * @param {string} did
  * @param {object} document

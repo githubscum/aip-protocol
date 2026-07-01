@@ -1,16 +1,19 @@
 # @aip-protocol/aip
 
-> **Status:** pre-1.0. The API surface is stable but may shift before
-> the 1.0 cut. Anything tagged `NORMATIVE` in
-> [`docs/aip-v1.0-spec.md`](docs/aip-v1.0-spec.md) is locked.
+> **Status:** v1.0.1 (initial standalone release). Anything tagged
+> `NORMATIVE` in [`docs/aip-v1.0-spec.md`](docs/aip-v1.0-spec.md) is
+> locked; the spec is the authority of record. See
+> [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md) for the documented v1.0.1 scope
+> boundaries (Groth16 as a permitted proving-system variant, single-party
+> ceremony PENDING, no production Halo2 tooling yet).
 
 The **Agent Interoperability Protocol (AIP)** is a brand-neutral,
 embeddable set of primitives for cognitive workflows between software
 agents: W3C-style `did:aip:*` identifiers, Ed25519 signing, a
-hash-chained signed audit log, a §6 MessageEnvelope contract, a §8
-handshake (capability intersection), the §7.2 OPAL cycle
+hash-chained signed audit log, a §4 MessageEnvelope contract, a §6
+handshake (capability intersection), the §13 OPAL cycle
 (ORIENT → PLAN → EXECUTE → LEARN), and a §5.3 use-once ZK
-attestation (Groth16 / BN254).
+attestation (Halo2 / BN254 normative, Groth16 as a permitted variant).
 
 The AIP module is **product-neutral**: it refuses to construct a
 DID, sign an envelope, or write an audit entry until the host
@@ -19,6 +22,21 @@ application supplies a [`DIDProvider`](#didprovider) at startup.
 ---
 
 ## Install
+
+The package is not yet published to the public npm registry. Install
+directly from the source repository:
+
+```bash
+npm install github:githubscum/aip-protocol#v1.0.1
+```
+
+Or pin to a specific commit:
+
+```bash
+npm install github:githubscum/aip-protocol#<commit-sha>
+```
+
+Once the package is published to npm, replace with:
 
 ```bash
 npm install @aip-protocol/aip
@@ -78,10 +96,10 @@ type DIDProvider = {
 };
 ```
 
-`getPrincipal()` is optional. The handshake (§8) uses it to build
-the principalProof's public inputs; providers that don't need ZK
-attestation can omit it and the handshake falls back to a
-non-ZK mode.
+`getPrincipal()` is optional. The handshake (§6) uses it to build
+the principalAttestation's public inputs; providers that don't need ZK
+attestation can omit it and the handshake falls back to the
+`LIGHTWEIGHT_HANDSHAKE` interop mode (§6.5).
 
 ## DataStore (forward direction)
 
@@ -116,16 +134,17 @@ npm run smoke # brand-neutrality + barrel-export + smoke
 
 **AGPL-3.0-or-later** — see [`LICENSE`](LICENSE).
 
-The spec identifier `IKE-SPEC-AIP-001` is preserved in
-[`docs/aip-v1.0-spec.md`](docs/aip-v1.0-spec.md) for traceability
-from before this package was extracted from the ike OS / PSP
-monorepo. The protocol itself is fully product-neutral; the
-identifier is a historical artifact, not a branding claim.
-
 ## Spec
 
 - [`docs/aip-v1.0-spec.md`](docs/aip-v1.0-spec.md) — the
-  authoritative protocol specification.
-- Sections: §3 design principles, §5 identity, §6 messages,
-  §7 workflows, §8 handshake, §9 errors, §10 audit, §11
-  session, §12 routing, §15 governance, §16 crypto.
+  authoritative protocol specification (v1.0.1, normative).
+- [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md) — what is and is not in scope
+  for v1.0.1.
+- [`SECURITY.md`](SECURITY.md) — vulnerability disclosure policy.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to propose changes.
+
+Spec sections: §3 conventions, §4 message envelope, §5 identity &
+attestation, §6 handshake & session lifecycle, §7 task envelopes, §8
+result envelopes, §9 error envelopes, §10 audit log, §11 routing,
+§12 trust levels & capability vectors, §13 workflow & OPAL, §14 key
+management, §15 conformance, §16 error code registry, §17 change log.

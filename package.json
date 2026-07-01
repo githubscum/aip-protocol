@@ -1,6 +1,6 @@
 {
   "name": "@aip-protocol/aip",
-  "version": "0.1.0",
+  "version": "1.0.1",
   "description": "Agent Interoperability Protocol — brand-neutral cognitive workflow primitives (DID, Ed25519 signing, ZK attestation, hash-chained audit log, OPAL cycle)",
   "type": "module",
   "license": "AGPL-3.0-or-later",

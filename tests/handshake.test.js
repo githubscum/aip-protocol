@@ -3,17 +3,22 @@
 
 /**
  * @file handshake.test.js
- * @description Smoke test for AIP v1.0 §8 handshake. Specifically verifies
+ * @description Smoke test for AIP v1.0.1 §6 handshake. Specifically verifies
  * the "capability intersection" gate: when the builder requests a
- * capability the reviewer does not support, the handshake must REJECT
- * (not silently include the unsupported cap in the ACCEPT frame).
+ * capability the reviewer does not support, the HANDSHAKE_REPLY must
+ * carry `decision: "reject"` (not silently include the unsupported cap
+ * in a `matchedCapabilities` array).
+ *
+ * Per spec §6.2–§6.3, the handshake uses two envelope types:
+ *   - HANDSHAKE_OFFER   (initiator → peer)
+ *   - HANDSHAKE_REPLY   (peer → initiator, body has decision: "accept"|"reject")
  *
  * Run:   npm test
  * (or:  node --test tests/handshake.test.js)
  *
  * @module aip/handshake.test
  * @author AIP Protocol contributors
- * @version 0.1.0
+ * @version 1.0.1
  */
 
 import { test, before } from 'node:test';
@@ -83,29 +88,39 @@ function didFor(agentType) {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// Case 1 — Happy path. All requested caps are supported.
+// Case 1 — Happy path. All requested caps are supported → HANDSHAKE_REPLY
+//          with decision: "accept".
 // ──────────────────────────────────────────────────────────────────────────
 
-test('case 1: happy path accepts when all requested caps are supported', async () => {
+test('case 1: happy path — HANDSHAKE_REPLY with decision: "accept"', async () => {
   const reviewerDid = didFor(REVIEWER);
 
   const m = hs(BUILDER, reviewerDid, REVIEWER_SUPPORTED.slice(0, 2));
-  await m.sendHello();
-  m.sendCapability(REVIEWER);
+  await m.sendOffer();
 
-  // Sanity: the capability envelope reports nothing unsupported
+  // Sanity: OFFER envelope is the right type
   assert.equal(
-    m.capabilityEnvelope.body.unsupportedCapabilities.length, 0,
-    'case1: capability envelope must report zero unsupported caps'
+    m.offerEnvelope.messageType, MESSAGE_TYPES.HANDSHAKE_OFFER,
+    'case1: OFFER envelope must be HANDSHAKE_OFFER'
   );
 
-  const accept = m.accept();
-  assert.equal(m.state, 'ACCEPTED', 'case1: state should be ACCEPTED');
-  assert.equal(accept.messageType, MESSAGE_TYPES.ACCEPT, 'case1: envelope type');
+  const reply = m.sendReply(REVIEWER);
+
+  // The reply must be HANDSHAKE_REPLY with decision: "accept"
+  assert.equal(reply.messageType, MESSAGE_TYPES.HANDSHAKE_REPLY, 'case1: must be HANDSHAKE_REPLY');
+  assert.equal(reply.body.decision, 'accept', 'case1: decision must be "accept"');
+  assert.equal(m.state, 'ESTABLISHED', 'case1: state should be ESTABLISHED');
+
+  // matched caps = the requested caps (full intersection)
   assert.deepEqual(
-    accept.body.acceptedCapabilities,
+    reply.body.matchedCapabilities,
     REVIEWER_SUPPORTED.slice(0, 2),
-    'case1: accepted caps must equal what was requested (full intersection)'
+    'case1: matchedCapabilities must equal what was requested (full intersection)'
+  );
+  // No unsupported caps in the offer
+  assert.equal(
+    reply.body.unsupportedCapabilities.length, 0,
+    'case1: no unsupported capabilities on a happy path'
   );
 });
 
@@ -113,7 +128,7 @@ test('case 1: happy path accepts when all requested caps are supported', async (
 // Case 2 — Partial mismatch. 2 of 4 requested are unsupported → REJECT.
 // ──────────────────────────────────────────────────────────────────────────
 
-test('case 2: partial mismatch → REJECT, no ACCEPT frame exists', async () => {
+test('case 2: partial mismatch → HANDSHAKE_REPLY with decision: "reject"', async () => {
   const reviewerDid = didFor(REVIEWER);
 
   const requested = [
@@ -123,64 +138,50 @@ test('case 2: partial mismatch → REJECT, no ACCEPT frame exists', async () => 
     'review.audit',          // NOT in REVIEWER's vector
   ];
   const m = hs(BUILDER, reviewerDid, requested);
-  await m.sendHello();
-  m.sendCapability(REVIEWER);
+  await m.sendOffer();
+  const reply = m.sendReply(REVIEWER);
 
-  // The capability envelope should list the 2 unsupported.
-  assert.deepEqual(
-    [...m.capabilityEnvelope.body.unsupportedCapabilities].sort(),
-    ['review.audit', 'review.critique'],
-    'case2: capability envelope must list the unsupported caps'
-  );
-
-  // accept() must NOT return an ACCEPT — it must return a REJECT
-  const result = m.accept();
+  // The reply must be HANDSHAKE_REPLY with decision: "reject"
+  assert.equal(reply.messageType, MESSAGE_TYPES.HANDSHAKE_REPLY, 'case2: must be HANDSHAKE_REPLY');
+  assert.equal(reply.body.decision, 'reject', 'case2: decision must be "reject"');
   assert.equal(m.state, 'REJECTED', 'case2: state should be REJECTED');
+
+  // reason must be CAPABILITY_NOT_MET and missing caps must be enumerated
   assert.equal(
-    result.messageType, MESSAGE_TYPES.REJECT,
-    'case2: returned envelope must be REJECT, not ACCEPT'
-  );
-  assert.equal(
-    result.body.reason, 'CAPABILITY_NOT_MET',
-    'case2: reason must be CAPABILITY_NOT_MET'
+    reply.body.rejectionReason, 'CAPABILITY_NOT_MET',
+    'case2: rejectionReason must be CAPABILITY_NOT_MET'
   );
   assert.deepEqual(
-    [...result.body.missingCapabilities].sort(),
+    [...reply.body.missingCapabilities].sort(),
     ['review.audit', 'review.critique'],
     'case2: REJECT body must enumerate the missing caps'
   );
-  // And critically: there must be NO accept envelope at all
-  assert.equal(m.acceptEnvelope, null, 'case2: acceptEnvelope must remain null on reject');
 });
 
 // ──────────────────────────────────────────────────────────────────────────
 // Case 3 — Disjoint. No requested cap is supported → REJECT.
 // ──────────────────────────────────────────────────────────────────────────
 
-test('case 3: disjoint sets → REJECT', async () => {
+test('case 3: disjoint sets → HANDSHAKE_REPLY with decision: "reject"', async () => {
   const reviewerDid = didFor(REVIEWER);
 
   const requested = ['delegate.activate', 'sign.aac'];   // these are DEPLOYER's
   const m = hs(BUILDER, reviewerDid, requested);
-  await m.sendHello();
-  m.sendCapability(REVIEWER);
+  await m.sendOffer();
+  const reply = m.sendReply(REVIEWER);
 
-  assert.equal(
-    m.capabilityEnvelope.body.unsupportedCapabilities.length, 2,
-    'case3: capability envelope must list both as unsupported'
-  );
-
-  const result = m.accept();
+  assert.equal(reply.messageType, MESSAGE_TYPES.HANDSHAKE_REPLY, 'case3: must be HANDSHAKE_REPLY');
+  assert.equal(reply.body.decision, 'reject', 'case3: decision must be "reject"');
   assert.equal(m.state, 'REJECTED', 'case3: state should be REJECTED');
-  assert.equal(result.messageType, MESSAGE_TYPES.REJECT, 'case3: must be REJECT');
-  assert.equal(result.body.reason, 'CAPABILITY_NOT_MET', 'case3: reason');
+  assert.equal(reply.body.rejectionReason, 'CAPABILITY_NOT_MET', 'case3: rejectionReason');
+  assert.equal(reply.body.missingCapabilities.length, 2, 'case3: must list both missing caps');
 });
 
 // ──────────────────────────────────────────────────────────────────────────
 // Case 4 — The exact critique scenario. 6 requested, 3 supported → REJECT.
 // ──────────────────────────────────────────────────────────────────────────
 
-test('case 4: critique scenario — 3 unsupported caps land in REJECT, no ACCEPT exists', async () => {
+test('case 4: critique scenario — 3 unsupported caps in REJECT body, decision: "reject"', async () => {
   const reviewerDid = didFor(REVIEWER);
 
   const requested = [
@@ -192,26 +193,19 @@ test('case 4: critique scenario — 3 unsupported caps land in REJECT, no ACCEPT
     'review.spec_match',     // unsupported
   ];
   const m = hs(BUILDER, reviewerDid, requested);
-  await m.sendHello();
-  m.sendCapability(REVIEWER);
+  await m.sendOffer();
+  const reply = m.sendReply(REVIEWER);
 
-  // Capability envelope reports 3 unsupported
-  assert.equal(
-    m.capabilityEnvelope.body.unsupportedCapabilities.length, 3,
-    'case4: capability envelope must report 3 unsupported'
-  );
-
-  // accept() must turn into a REJECT — NOT an ACCEPT with all 6 caps
-  const result = m.accept();
+  // Must be HANDSHAKE_REPLY with decision: "reject"
+  assert.equal(reply.messageType, MESSAGE_TYPES.HANDSHAKE_REPLY, 'case4: must be HANDSHAKE_REPLY');
+  assert.equal(reply.body.decision, 'reject',
+    'case4: decision must be "reject" — the protocol correctly rejects');
   assert.equal(m.state, 'REJECTED',
     'case4: state must be REJECTED — the protocol correctly rejects');
-  assert.equal(result.messageType, MESSAGE_TYPES.REJECT,
-    'case4: returned envelope is REJECT, not ACCEPT');
+
   assert.deepEqual(
-    [...result.body.missingCapabilities].sort(),
+    [...reply.body.missingCapabilities].sort(),
     ['review.audit', 'review.critique', 'review.spec_match'],
-    'case4: the 3 "unsupported" caps go in the REJECT, never in an ACCEPT'
+    'case4: the 3 "unsupported" caps go in the REJECT body, never in matchedCapabilities'
   );
-  assert.equal(m.acceptEnvelope, null,
-    'case4: there is NO accept envelope');
 });

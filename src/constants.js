@@ -3,42 +3,45 @@
 
 /**
  * @file constants.js
- * @description AIP v1.0 normative constants.
- * Source: IKE-SPEC-AIP-001 "AIP: Agent Interoperability Protocol v1.0".
- * §3 Design Principles, §6 Message Schemas,
- * §7.3 Workflow State Machine, §8 Handshake Protocol, §9.8 Error Codes,
- * Appendix B Error Code Registry.
+ * @description AIP normative constants.
+ * Authoritative source: docs/aip-v1.0-spec.md (v1.0.1, normative).
+ * See §3 conventions, §4 message envelope, §5 identity & attestation,
+ * §6 handshake & session lifecycle, §7 task envelopes, §10 audit log,
+ * §11 routing, §12 trust levels, §14 key management, §16 error codes.
  *
  * @module aip/constants
  * @author AIP Protocol contributors
- * @version 1.0.0
+ * @version 1.0.1
  */
 
 // ──────────────────────────────────────────────────────────────────────────
 // AIP PROTOCOL VERSION
-// Per AIP §11.1 Version Identification. MAJOR.MINOR format.
+// Per spec §4.1 (envelope.aipVersion) and package.json. MAJOR.MINOR.PATCH.
 // ──────────────────────────────────────────────────────────────────────────
-export const AIP_VERSION = '1.0';
+export const AIP_VERSION = '1.0.1';
 
 export const AIP_NAMESPACE = process.env.AIP_NAMESPACE || 'aip';
 
 // ──────────────────────────────────────────────────────────────────────────
-// MESSAGE TYPES (AIP §6.1)
-// Enum: HELLO | CAPABILITY | ACCEPT | REJECT | TASK | RESULT | ERROR | CLOSE
+// MESSAGE TYPES (AIP §4.2 Message types)
+// Enum: HANDSHAKE_OFFER | HANDSHAKE_REPLY | TASK | RESULT | ERROR
+//       | AUDIT | ROUTING_DECISION | KEY_ROTATION | REVOCATION | ACK
 // ──────────────────────────────────────────────────────────────────────────
 export const MESSAGE_TYPES = Object.freeze({
-  HELLO:      'HELLO',
-  CAPABILITY: 'CAPABILITY',
-  ACCEPT:     'ACCEPT',
-  REJECT:     'REJECT',
-  TASK:       'TASK',
-  RESULT:     'RESULT',
-  ERROR:      'ERROR',
-  CLOSE:      'CLOSE',
+  HANDSHAKE_OFFER:    'HANDSHAKE_OFFER',
+  HANDSHAKE_REPLY:    'HANDSHAKE_REPLY',
+  TASK:               'TASK',
+  RESULT:             'RESULT',
+  ERROR:              'ERROR',
+  AUDIT:              'AUDIT',
+  ROUTING_DECISION:   'ROUTING_DECISION',
+  KEY_ROTATION:       'KEY_ROTATION',
+  REVOCATION:         'REVOCATION',
+  ACK:                'ACK',
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// TASK TYPES (AIP §6.4 TaskEnvelope.taskType)
+// TASK TYPES (AIP §7.1 TaskEnvelope.taskType)
 // ──────────────────────────────────────────────────────────────────────────
 export const TASK_TYPES = Object.freeze({
   RESEARCH:  'research',
@@ -50,7 +53,7 @@ export const TASK_TYPES = Object.freeze({
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// WORKFLOW STATE MACHINE (AIP §7.3)
+// WORKFLOW STATE MACHINE (AIP §13.1)
 // Next permitted states for each current state.
 // ──────────────────────────────────────────────────────────────────────────
 export const WORKFLOW_STATES = Object.freeze({
@@ -101,7 +104,7 @@ export const AUDIT_EVENT_TYPES = Object.freeze({
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// TRUST LEVELS (AIP §5.6)
+// TRUST LEVELS (AIP §12.1)
 // ──────────────────────────────────────────────────────────────────────────
 export const TRUST_LEVELS = Object.freeze({
   VERIFIED:    'VERIFIED',
@@ -111,7 +114,7 @@ export const TRUST_LEVELS = Object.freeze({
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// ERROR CODES (AIP §9.8 + Appendix B)
+// ERROR CODES (AIP §16 Error code registry)
 // ──────────────────────────────────────────────────────────────────────────
 export const AIP_ERROR_CODES = Object.freeze({
   AIP_ERR_001: { code: 'AIP_ERR_001', name: 'UNTRUSTED_AGENT',              retryable: false },
@@ -143,7 +146,7 @@ export const AIP_ERROR_CODES = Object.freeze({
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// REPLAY WINDOWS (AIP §9.4)
+// REPLAY WINDOWS (AIP §4.4 Freshness)
 // Timestamps older than REJECT_PAST_MS are rejected;
 // newer than REJECT_FUTURE_MS are rejected.
 // Asymmetric: 5-min past for network delay, 60-sec future for replay.
@@ -152,12 +155,12 @@ export const REJECT_PAST_MS   = 300_000; // 5 minutes
 export const REJECT_FUTURE_MS =  60_000; // 60 seconds
 
 // ──────────────────────────────────────────────────────────────────────────
-// DEFAULT SESSION TTL (AIP §4.3, §8.7)
+// DEFAULT SESSION TTL (AIP §6.4 Session establishment)
 // ──────────────────────────────────────────────────────────────────────────
 export const DEFAULT_SESSION_TTL_SECONDS = 3600;
 
 // ──────────────────────────────────────────────────────────────────────────
-// DEFAULT DELEGATION DEPTH (AIP §5.2 delegationScope.maxDelegationDepth)
+// DEFAULT DELEGATION DEPTH (AIP §5.4 Delegation)
 // ──────────────────────────────────────────────────────────────────────────
 export const MAX_DELEGATION_DEPTH_DEFAULT =
   parseInt(process.env.AIP_MAX_DELEGATION_DEPTH || '2', 10);
@@ -173,7 +176,7 @@ export const AUDIT_RETENTION_DAYS = Object.freeze({
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// HANDLER (AIP §5.2)
+// KEY TYPE (AIP §5.2 Verification method)
 // W3C DID-compliant verification key type for Ed25519.
 // ──────────────────────────────────────────────────────────────────────────
 export const KEY_TYPE_ED25519 = 'Ed25519VerificationKey2020';
