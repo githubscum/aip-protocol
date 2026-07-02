@@ -440,25 +440,37 @@ export function listConversations({ limit = 20 } = {}) {
   const byConv = new Map();
   for (const m of _log) {
     const key = m.conversationId;
+    if (!key) continue; // skip log entries not bound to a conversation
     if (!byConv.has(key)) {
       byConv.set(key, {
         conversationId: key,
         sessionId:      m.sessionId,
-        startedAt:      m.issuedAt,
-        lastAt:         m.issuedAt,
+        startedAt:      m.issuedAt ?? null,
+        lastAt:         m.issuedAt ?? null,
         messageCount:   0,
         participants:   new Set(),
       });
     }
     const c = byConv.get(key);
     c.messageCount++;
-    c.lastAt = m.issuedAt;
+    if (m.issuedAt) c.lastAt = m.issuedAt;
     if (m.fromDid) c.participants.add(m.fromDid);
     if (m.toDid)   c.participants.add(m.toDid);
   }
   return Array.from(byConv.values())
     .map(c => ({ ...c, participants: Array.from(c.participants) }))
-    .sort((a, b) => b.lastAt.localeCompare(a.lastAt))
+    .sort((a, b) => {
+      // Stable sort: conversations with no timestamps sink to the end.
+      // The sort key is string-typed for predictable ordering; null
+      // timestamps sort before everything else, so they appear at the
+      // tail after a reverse.
+      const at = a.lastAt ?? '';
+      const bt = b.lastAt ?? '';
+      if (!at && !bt) return 0;
+      if (!at) return 1;
+      if (!bt) return -1;
+      return bt.localeCompare(at);
+    })
     .slice(0, limit);
 }
 
