@@ -48,6 +48,7 @@ import {
   AIP_VERSION,
   KEY_TYPE_ED25519,
   AGENT_CAPABILITIES,
+  AGENT_TYPE_REGISTRY,
   capabilitiesFor,
   isRegisteredAgentType,
   MAX_DELEGATION_DEPTH_DEFAULT,
