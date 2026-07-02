@@ -1,8 +1,16 @@
 # AIP — Agent Interoperability Protocol
 
-**Version:** 1.0.1
+**Version:** 1.1.0 (whitepaper-aligned; spec↔code sync in progress)
 **Status:** Normative (this document is the spec)
-**Last revised:** 2026-06-30
+**Last revised:** 2026-07-02
+
+> **v1.1.0 alignment note.** The canonical authority is the AIP
+> whitepaper (`docs/AIP-whitepaper.md` and its concise companion).
+> This spec is being updated section-by-section to track the
+> whitepaper; the whitepaper wins wherever the two disagree. The
+> v1.1.0 code in `src/` and the v1.1.0 test suite in `tests/`
+> are already aligned. See [`CHANGELOG.md`](../CHANGELOG.md) for
+> the per-section migration list.
 
 This is the canonical specification of AIP, the inter-agent coordination
 protocol used by conformant implementations. Sections marked
@@ -10,6 +18,8 @@ protocol used by conformant implementations. Sections marked
 **[INFORMATIVE]** are explanatory and non-binding. Implementation notes are
 labeled **[IMPL]**.
 
+For the canonical protocol description, see the AIP whitepaper
+(`docs/AIP-whitepaper.md` and `docs/AIP-whitepaper-concise.md`).
 For an example production implementation and product-specific context,
 see `appendix-ike-implementation.md` (informative).
 For protocol history and superseded drafts, see `appendix-history.md`

@@ -1,9 +1,12 @@
 # Contributing to @aip-protocol/aip
 
-Thanks for your interest in AIP. This is the standalone, brand-neutral
+Thanks for your interest in AIP. This is the standalone, open-source
 implementation of the Agent Interoperability Protocol. The package is
 host-agnostic: ike OS, PSP, and any future consumer all use the same
-primitives.
+primitives. The "brand-neutrality" of the implementation is a
+contract (enforced by CI) that protects the open-source nature of
+the protocol: nothing in `src/` references any specific host,
+founder, or deployment.
 
 ## Code of conduct
 

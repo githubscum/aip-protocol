@@ -3,14 +3,19 @@
 
 /**
  * @file opal.js
- * @description AIP v1.0 §7.2 OPAL Cycle — ORIENT → PLAN → EXECUTE → LEARN.
+ * @description AIP v1.1.0 §13.1 OPAL Cycle — ORIENT → PLAN → EXECUTE → LEARN.
  * A first-class workflow primitive for orchestrator agents managing
  * multi-agent workflows. Product-neutral — does not import any
  * application-specific code.
  *
+ * v1.1.0 change: removed the direct read of the
+ * `AIP_CALLBACK_ENDPOINT` env var. The callback endpoint for TASK
+ * envelopes is now an explicit per-call parameter (the host supplies
+ * it; the AIP module does not consult the process environment).
+ *
  * @module aip/opal
  * @author AIP Protocol contributors
- * @version 1.0.0
+ * @version 1.1.0
  */
 
 import { writeAuditEntry } from './auditLog.js';
@@ -55,6 +60,11 @@ export class OPALRunner {
     }
     this.orchestratorAgentType = params.orchestratorAgentType;
     this.sessionId = params.sessionId;
+    // v1.1.0: callbackEndpoint is an explicit orchestrator-supplied
+    // value, not an env-var lookup. Hosts that previously set
+    // AIP_CALLBACK_ENDPOINT should now pass it at OPALRunner
+    // construction time (or omit it; the default null is valid).
+    this.callbackEndpoint = params.callbackEndpoint || null;
     this.phase = null;
     this.orientResult = null;
     this.workflowEnvelope = null;
@@ -218,7 +228,10 @@ export class OPALRunner {
         const depsReady = deps.every(dep => completed.has(dep));
         if (!depsReady) continue;
 
-        // Construct TaskEnvelope for this step
+        // Construct TaskEnvelope for this step.
+        // v1.1.0: callbackEndpoint comes from the OPALRunner
+        // (supplied by the host) or from the step definition — never
+        // from process.env.
         const taskEnvelope = createTaskEnvelope({
           fromAgentType: this.orchestratorAgentType,
           toDid: step.assignedAgent,
@@ -227,7 +240,7 @@ export class OPALRunner {
             taskId: cryptoRandomUUID(),
             taskType: step.taskType,
             payload: step.payload,
-            callbackEndpoint: process.env.AIP_CALLBACK_ENDPOINT,
+            callbackEndpoint: step.callbackEndpoint || this.callbackEndpoint,
             timeoutSeconds: 300,
             confidenceThreshold: 0.72,
             requiresHumanApproval: step.requiresHumanApproval || false,

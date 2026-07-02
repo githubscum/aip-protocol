@@ -3,17 +3,23 @@
 
 /**
  * @file peerRegistry.js
- * @description AIP v1.0 §8.3 DID Resolution — local DID cache backed by the
- * aip_dids.json store. In v0.1 (local-only mode), resolution is a direct
- * lookup. v0.2 will add an actual AIP DID registry client.
+ * @description AIP v1.1.0 §8.3 DID Resolution — local DID cache backed by the
+ * aip_dids.json store. In v1.1.0 the registry is local-only; v1.2+ will add
+ * a wire-level peer-discovery protocol.
  *
- * Per AIP §5.5, key rotation grace period is 24 hours; during that window,
- * both old and new keys are accepted. After grace elapses, revoked keys are
- * rejected (verifier must check `record.revokedAt`).
+ * v1.1.0 changes:
+ * - Key rotation grace period: 24 hours → 30 days per spec §14.2.
+ * - Removed the `AIP_NAMESPACE` env var dependency (DID is now
+ *   `did:aip:<agent-type>:<base32>` per whitepaper §2.1).
+ * - The DID document shape is now W3C-compliant: `verificationMethod`
+ *   instead of `publicKey`. Resolvers read the new field.
+ *
+ * Per AIP §14.3, after the grace period elapses, revoked keys MUST be
+ * rejected with `AIP_ERR_026 KEY_ROTATION_GRACE_EXPIRED`.
  *
  * @module aip/peerRegistry
  * @author AIP Protocol contributors
- * @version 1.0.0
+ * @version 1.1.0
  */
 
 import fs from 'fs';
@@ -25,8 +31,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_STORE = path.join(__dirname, '..', 'aip_dids.json');
 const DID_STORE_PATH = process.env.AIP_DIDS_PATH || DEFAULT_STORE;
 
-// 24-hour key rotation grace period (AIP §5.5)
-const KEY_ROTATION_GRACE_MS = 24 * 60 * 60 * 1000;
+// 30-day key rotation grace period (AIP §14.2)
+const KEY_ROTATION_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Per-DID in-memory cache: did → { record, cachedAt, ttlMs }
 const _cache = new Map();
@@ -64,7 +70,7 @@ function loadRegistry() {
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
- * Register an AgentDID. In v0.1 we delegate to the registered
+ * Register an AgentDID. In v1.1.0 we delegate to the registered
  * DIDProvider (registered by the host application at startup). Future versions may
  * register third-party DIDs (e.g., from a remote AIP registry).
  *
@@ -105,7 +111,7 @@ export function resolve(did) {
     return { found: false, document: null, reason: `DID not in local registry: ${did}`, errorCode: 'AIP_ERR_004' };
   }
 
-  // Key rotation grace window check (§5.5)
+  // Key rotation grace window check (§14.3)
   if (record.revokedAt) {
     const elapsed = Date.now() - new Date(record.revokedAt).getTime();
     if (elapsed > KEY_ROTATION_GRACE_MS) {
@@ -113,7 +119,7 @@ export function resolve(did) {
         found: false,
         document: null,
         reason: `DID key revoked and grace period elapsed for ${did}`,
-        errorCode: 'AIP_ERR_017',
+        errorCode: 'AIP_ERR_026',
       };
     }
   }
@@ -160,9 +166,10 @@ export function agentTypeForDid(did) {
 // ──────────────────────────────────────────────────────────────────────────
 // Trust cache (AIP §5.6)
 // Used to track trust relationships between agents across sessions.
+// Trust levels are numeric 0..3 per spec §12.2 (v1.1.0).
 // ──────────────────────────────────────────────────────────────────────────
 
-/** @type {Map<string, {trustedUntil: number, level: string}>} */
+/** @type {Map<string, {trustedUntil: number, level: number}>} */
 const _trustCache = new Map();
 
 /**
@@ -170,7 +177,7 @@ const _trustCache = new Map();
  *
  * @param {string} fromDid  - The local agent's DID
  * @param {string} toDid    - The peer agent's DID
- * @param {string} level    - One of TRUST_LEVELS (VERIFIED|TRUSTED|PROVISIONAL|UNTRUSTED)
+ * @param {number} level    - One of TRUST_LEVELS (0..3, v1.1.0)
  * @param {number} ttlSeconds
  */
 export function trustCache(fromDid, toDid, level, ttlSeconds) {
@@ -186,7 +193,7 @@ export function trustCache(fromDid, toDid, level, ttlSeconds) {
  *
  * @param {string} fromDid
  * @param {string} toDid
- * @returns {{trusted: boolean, level: string|null}}
+ * @returns {{trusted: boolean, level: number|null}}
  */
 export function isTrusted(fromDid, toDid) {
   const key = `${fromDid}|${toDid}`;

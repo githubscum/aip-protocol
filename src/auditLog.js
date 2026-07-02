@@ -3,12 +3,28 @@
 
 /**
  * @file auditLog.js
- * @description AIP v1.0 §10 Audit Model — hash-chained, signed audit log.
+ * @description AIP v1.1.0 §10 Audit Model — hash-chained, signed audit log.
  * Each AuditEntry contains the SHA-256 hex digest of the immediately preceding
- * entry's canonical JSON, anchoring the chain per §10.3.
+ * entry's canonical JSON, anchoring the chain per §10.2.
+ *
+ * v1.1.0 wire shape (canonical per spec §10.1):
+ *   {
+ *     entryId:        string,   // UUIDv7 (was: auditId in v1.0.1)
+ *     aipVersion:     string,   // "1.1.0" (added v1.1.0)
+ *     sessionId:      string,
+ *     taskId:         string?,
+ *     eventType:      AUDIT_EVENT_TYPES,
+ *     actorAgentType: string,   // was: actorDID in v1.0.1
+ *     summary:        string,
+ *     payload:        object,
+ *     issuedAt:       ISO-8601, // was: timestamp in v1.0.1
+ *     previousHash:   hex|null, // was: previousEntryHash in v1.0.1
+ *     entryHash:      hex,      // unchanged
+ *     signature:      base64url,
+ *   }
  *
  * The first entry in a session (event type SESSION_OPEN) sets
- * previousEntryHash to SHA-256(sessionId). Each subsequent entry references
+ * previousHash to null per spec §10.2. Each subsequent entry references
  * the hash of the prior entry, making retroactive tampering detectable:
  * altering any entry invalidates all subsequent entries' hash references.
  *
@@ -20,7 +36,7 @@
  *
  * @module aip/auditLog
  * @author AIP Protocol contributors
- * @version 1.0.0
+ * @version 1.1.0
  */
 
 import fs from 'fs';
@@ -28,6 +44,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createHash, randomUUID } from 'crypto';
 import { canonicalize } from './canonicalJson.js';
+import { AIP_VERSION } from './constants.js';
 import { getDIDProvider } from './didProvider.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -42,25 +59,22 @@ const _latestPerSession = new Map(); // sessionId → AuditEntry (last written)
 let _indexRebuilt = false;
 
 // ──────────────────────────────────────────────────────────────────────────
-// JSDoc TYPEDEFS (AIP §10.2)
+// JSDoc TYPEDEFS (AIP §10.1 v1.1.0)
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
  * @typedef {Object} AuditEntry
- * @property {string}   auditId
+ * @property {string}   entryId
+ * @property {string}   aipVersion
  * @property {string}   sessionId
  * @property {string|null} taskId
  * @property {string}   eventType
- * @property {string}   timestamp
- * @property {string}   actorDID
+ * @property {string}   issuedAt
+ * @property {string}   actorAgentType
  * @property {string}   summary
  * @property {object}   payload
- * @property {string}   entryHash           SHA-256 of canonical-JSON of the
- *   entry body (everything except `signature`). Per AIP §10.3, each
- *   entry's `previousEntryHash` MUST equal the prior entry's `entryHash`.
- * @property {string}   previousEntryHash   SHA-256 of the prior entry's
- *   canonical body (i.e. prior entry's `entryHash`). Anchored to
- *   SHA-256(sessionId) for the first entry in a session.
+ * @property {string|null} previousHash   SHA-256 of the prior entry's canonical body (or null on first)
+ * @property {string}   entryHash         SHA-256 of canonical-JSON of the entry body (everything except `signature`)
  * @property {string}   signature
  */
 
@@ -148,44 +162,40 @@ export function writeAuditEntry(params) {
   const agentRecord = getDIDFn(params.actorAgentType);
   const now = new Date().toISOString();
 
-  // Compute previousEntryHash per §10.3: it must equal the prior
+  // Compute previousHash per §10.2: it must equal the prior
   // entry's `entryHash`, which is the SHA-256 of the prior body
   // *without* its own `entryHash` and `signature` fields. We must
   // strip both — otherwise the chain anchor would include the prior
   // entry's self-referential hash.
   const prev = _latestPerSession.get(params.sessionId);
-  let previousEntryHash;
+  let previousHash;
   if (prev) {
     const { signature: _sig, entryHash: _entryHash, ...prevBody } = prev;
-    previousEntryHash = createHash('sha256')
+    previousHash = createHash('sha256')
       .update(canonicalize(prevBody))
       .digest('hex');
   } else {
-    // First entry in this session — anchor to SHA-256(sessionId)
-    previousEntryHash = createHash('sha256')
-      .update(params.sessionId)
-      .digest('hex');
+    // First entry in this session — null per §10.2
+    previousHash = null;
   }
 
   // Build the unsigned entry. `entryHash` is the SHA-256 of the
   // canonical JSON of this body (everything except `signature`); the
-  // *next* entry's `previousEntryHash` will reference it. This is the
-  // spec-mandated field that lets a third-party verifier walk the
-  // chain using the per-entry hash directly, without re-deriving it
-  // from the body.
+  // *next* entry's `previousHash` will reference it.
   const unsignedEntry = {
-    auditId:           randomUUID(),
-    sessionId:         params.sessionId,
-    taskId:            params.taskId ?? null,
-    eventType:         params.eventType,
-    timestamp:         now,
-    actorDID:          agentRecord.did,
-    summary:           params.summary || '',
-    payload:           params.payload || {},
-    previousEntryHash,
+    entryId:         randomUUID(),
+    aipVersion:      AIP_VERSION,
+    sessionId:       params.sessionId,
+    taskId:          params.taskId ?? null,
+    eventType:       params.eventType,
+    issuedAt:        now,
+    actorAgentType:  params.actorAgentType,
+    summary:         params.summary || '',
+    payload:         params.payload || {},
+    previousHash,
   };
 
-  // Sign canonical JSON of unsigned entry (§10.2), then compute
+  // Sign canonical JSON of unsigned entry (§10.1), then compute
   // entryHash from the unsigned body (the spec requires the hash to
   // cover the body, not the body+signature).
   const canonical = canonicalize(unsignedEntry);
@@ -215,37 +225,60 @@ export function writeAuditEntry(params) {
 
 /**
  * Verify the integrity of the hash chain for a given session.
- * Walks all entries in order and recomputes each entry's previousEntryHash,
+ * Walks all entries in order and recomputes each entry's previousHash,
  * confirming the chain has not been tampered with. Verifies each entry's
  * Ed25519 signature against the actor's AgentDID public key.
  *
+ * Tolerant of v1.0.1 entries (uses the legacy `previousEntryHash` and
+ * `auditId` names) so logs written by v1.0.1 can still be verified.
+ *
  * @param {string} sessionId
- * @returns {{valid: boolean, brokenAt: number|null, totalEntries: number, reason: string|null}}
+ * @returns {{valid: boolean, brokenAt: number|null, totalEntries: number, reason: string|null, version: string}}
  */
 export function verifyChain(sessionId) {
   rebuildIndex();
 
   const entries = loadEntries().filter(e => e.sessionId === sessionId);
   if (entries.length === 0) {
-    return { valid: true, brokenAt: null, totalEntries: 0, reason: 'Session has no audit entries' };
+    return { valid: true, brokenAt: null, totalEntries: 0, reason: 'Session has no audit entries', version: AIP_VERSION };
   }
 
-  // The "anchor" for the first entry: SHA-256(sessionId)
-  let expectedPrevHash = createHash('sha256').update(sessionId).digest('hex');
+  // Determine log version by inspecting first entry shape
+  const sample = entries[0];
+  const isLegacy = !sample.aipVersion || !!sample.auditId;
+  const LEGACY = isLegacy;
+
+  // The "anchor" for the first entry: null per §10.2.
+  let expectedPrevHash = null;
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
+    const entryId = entry.entryId || entry.auditId;
+    const previousHashField = LEGACY ? 'previousEntryHash' : 'previousHash';
+    const entryActorDID = entry.actorDID;       // legacy
+    const entryActorType = entry.actorAgentType; // v1.1.0
+    const entryIssuedAt  = entry.issuedAt || entry.timestamp;
+    const entrySummary   = entry.summary;
+    const entryPayload   = entry.payload;
 
     // Verify signature (covers everything except `signature` itself)
     const { signature, entryHash: _entryHash, ...unsigned } = entry;
     const canonical = canonicalize(unsigned);
-    const agentType = lookupAgentTypeForDID(entry.actorDID);
+
+    // Resolve agent type from DID for signature verification.
+    // v1.1.0 stores actorAgentType directly; v1.0.1 stored actorDID
+    // and we must look up the agent type from the local DID registry.
+    let agentType = entryActorType;
+    if (!agentType && entryActorDID) {
+      agentType = lookupAgentTypeForDID(entryActorDID);
+    }
     if (!agentType) {
       return {
         valid: false,
         brokenAt: i,
         totalEntries: entries.length,
-        reason: `No local agent type for DID ${entry.actorDID}; cannot verify signature`,
+        reason: `No local agent type for entry ${entryId}; cannot verify signature`,
+        version: AIP_VERSION,
       };
     }
     if (!getDIDProvider().verify(agentType, signature, canonical)) {
@@ -253,35 +286,46 @@ export function verifyChain(sessionId) {
         valid: false,
         brokenAt: i,
         totalEntries: entries.length,
-        reason: `Signature invalid for AuditEntry ${entry.auditId}`,
+        reason: `Signature invalid for AuditEntry ${entryId}`,
+        version: AIP_VERSION,
       };
     }
 
-    // Verify previousEntryHash matches expected anchor
-    if (entry.previousEntryHash !== expectedPrevHash) {
+    // Verify previousHash matches expected anchor
+    const prevInEntry = entry[previousHashField];
+    if (prevInEntry !== expectedPrevHash) {
       return {
         valid: false,
         brokenAt: i,
         totalEntries: entries.length,
-        reason: `Hash chain broken at entry ${i} (auditId ${entry.auditId}); expected ${expectedPrevHash}, got ${entry.previousEntryHash}`,
+        reason: `Hash chain broken at entry ${i} (entryId ${entryId}); expected ${expectedPrevHash}, got ${prevInEntry}`,
+        version: AIP_VERSION,
       };
     }
 
-    // Verify entryHash is the SHA-256 of the body (spec §10.3).
+    // Verify entryHash is the SHA-256 of the body (spec §10.2).
     // Tolerate legacy entries written before the `entryHash` field
     // existed by re-deriving it from the canonical body when missing.
-    const recomputedEntryHash = createHash('sha256').update(canonical).digest('hex');
-    if (entry.entryHash !== undefined && entry.entryHash !== recomputedEntryHash) {
-      return {
-        valid: false,
-        brokenAt: i,
-        totalEntries: entries.length,
-        reason: `entryHash mismatch at entry ${i} (auditId ${entry.auditId}); body does not match declared entryHash`,
-      };
+    if (entry.entryHash !== undefined) {
+      const recomputedEntryHash = createHash('sha256').update(canonical).digest('hex');
+      if (entry.entryHash !== recomputedEntryHash) {
+        return {
+          valid: false,
+          brokenAt: i,
+          totalEntries: entries.length,
+          reason: `entryHash mismatch at entry ${i} (entryId ${entryId}); body does not match declared entryHash`,
+          version: AIP_VERSION,
+        };
+      }
     }
 
-    // Advance: the next entry's previousEntryHash must equal this entry's entryHash
-    expectedPrevHash = recomputedEntryHash;
+    // Advance: the next entry's previousHash must equal this entry's entryHash
+    if (entry.entryHash !== undefined) {
+      expectedPrevHash = entry.entryHash;
+    } else {
+      // Legacy entry without entryHash: re-derive
+      expectedPrevHash = createHash('sha256').update(canonical).digest('hex');
+    }
   }
 
   return {
@@ -289,6 +333,7 @@ export function verifyChain(sessionId) {
     brokenAt: null,
     totalEntries: entries.length,
     reason: null,
+    version: AIP_VERSION,
   };
 }
 

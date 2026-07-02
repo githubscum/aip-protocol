@@ -15,7 +15,7 @@
  *
  * @module scripts/smoke
  * @author AIP Protocol contributors
- * @version 0.1.0
+ * @version 1.1.0
  */
 
 import { spawnSync } from 'node:child_process';
@@ -80,12 +80,12 @@ endGroup();
 // ──────────────────────────────────────────────────────────────────────────
 
 group('2. handshake test (capability intersection)');
-await check('handshake.test.js passes 4/4', () => {
+await check('handshake.test.js passes 5/5', () => {
   const r = spawnSync('node', [
     '--test', '--test-force-exit', 'tests/handshake.test.js',
   ], { cwd: PKG_ROOT, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(r.stdout + r.stderr);
-  if (!/pass 4/.test(r.stdout)) throw new Error(`expected 'pass 4' in:\n${r.stdout}`);
+  if (!/pass 5/.test(r.stdout)) throw new Error(`expected 'pass 5' in:\n${r.stdout}`);
 });
 endGroup();
 

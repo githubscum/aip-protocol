@@ -11,12 +11,24 @@
  *   5. Expired epoch — submit epoch from >REJECT_PAST_MS ago, expect AIP_ERR_031
  *   6. Forged commitmentRoot (in-circuit reject) — expect AIP_ERR_029
  *
+ * v1.1.0 changes from v1.0.1:
+ *   - test identity is now a real AgentDID created via
+ *     getOrCreateAgentDID() with a registered agent-type code
+ *     (v1.0.1 passed a synthetic `did:aip:test:...` literal — no
+ *     longer valid; the new DID method requires did:aip:<AGENT_TYPE>:
+ *     <base32>).
+ *   - getOrCreateAgentDID no longer accepts a TEST_IDENTITY options
+ *     arg (controller/owner/auditEndpoint were dropped in v1.1.0).
+ *   - The audit log records `actorAgentType` (was `actorDID`); the
+ *     test actor must be a registered agent-type code so the DIDProvider
+ *     can resolve a key.
+ *
  * Run:   npm test
  * (or:  node --test tests/attestation.test.js)
  *
  * @module aip/attestation.test
  * @author AIP Protocol contributors
- * @version 0.1.0
+ * @version 1.1.0
  */
 
 import { test, before } from 'node:test';
@@ -38,21 +50,22 @@ import {
 import { setDIDProvider } from '../src/didProvider.js';
 
 // ──────────────────────────────────────────────────────────────────────────
-// Test identity. Brand-neutral — the AIP module is product-neutral; this
-// test supplies generic identity options via the DIDProvider seam.
+// Test identity (v1.1.0).
+//
+// Brand-neutral — the AIP module is product-neutral. We use the
+// canonical AGENT_TYPE_REGISTRY codes; the issuer is treated as a
+// generic RESEARCHER (the producer of attestations), and the test
+// verifier runs as a BUILDER (a generic consumer). No host-prefixed
+// env vars, no AIP_NAMESPACE, no controller/owner/auditEndpoint.
 // ──────────────────────────────────────────────────────────────────────────
 
-const TEST_IDENTITY = {
-  controller: 'did:aip:test:attestation-smoke-root',
-  owner: {
-    name: 'attestation-smoke',
-    org:  'AIP Test Harness',
-    contactProof: 'smoke-commitment-do-not-use-in-prod',
-  },
-  auditEndpoint: 'http://localhost:0/audit',  // never actually hit
-};
-
-const ISSUER_DID = 'did:aip:test:attestation-smoke';
+const ISSUER_AGENT_TYPE  = 'RESEARCHER';
+const VERIFIER_AGENT_TYPE = 'BUILDER';
+const ISSUER_DID = (() => {
+  // Pre-create the issuer DID; the test verifies the exact DID that
+  // getOrCreateAgentDID produced.
+  return getOrCreateAgentDID(ISSUER_AGENT_TYPE).did;
+})();
 const SESSION_BASE = 'attest-test';
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -61,13 +74,9 @@ const SESSION_BASE = 'attest-test';
 
 before(() => {
   setDIDProvider({
-    getDID:    (agentType) => getOrCreateAgentDID(agentType, TEST_IDENTITY),
+    getDID:    (agentType) => getOrCreateAgentDID(agentType),
     sign:      (agentType, bytes) => aipSign(agentType, bytes),
     verify:    (agentType, sig, bytes) => aipVerify(agentType, sig, bytes),
-    getPrincipal: () => ({
-      id: TEST_IDENTITY.owner.name,
-      commitment: TEST_IDENTITY.owner.contactProof,
-    }),
   });
   // Reset the nullifier store so the test is deterministic across runs.
   resetNullifiers();
@@ -99,7 +108,7 @@ test('case 1: happy path (attest + verify)', async () => {
     issuerDid:       ISSUER_DID,
     principalIdHash: attestation.principalIdHash,
     sessionId:       `${SESSION_BASE}-1`,
-    actorAgentType:  'test-verifier',
+    actorAgentType:  VERIFIER_AGENT_TYPE,
   });
   assert.equal(result.valid, true, `expected valid, got ${JSON.stringify(result)}`);
 });
@@ -122,7 +131,7 @@ test('case 2: nullifier reuse (verify same twice)', async () => {
     issuerDid:       ISSUER_DID,
     principalIdHash: attestation.principalIdHash,
     sessionId:       `${SESSION_BASE}-2`,
-    actorAgentType:  'test-verifier',
+    actorAgentType:  VERIFIER_AGENT_TYPE,
   });
   assert.equal(first.valid, true, 'first verify should pass');
 
@@ -131,7 +140,7 @@ test('case 2: nullifier reuse (verify same twice)', async () => {
     issuerDid:       ISSUER_DID,
     principalIdHash: attestation.principalIdHash,
     sessionId:       `${SESSION_BASE}-2-replay`,
-    actorAgentType:  'test-verifier',
+    actorAgentType:  VERIFIER_AGENT_TYPE,
   });
   assert.equal(second.valid, false, 'second verify should fail');
   assert.equal(second.errorCode, 'AIP_ERR_030', `expected AIP_ERR_030, got ${second.errorCode}`);
@@ -166,7 +175,7 @@ test('case 3: tampered proof (flip byte in pi_a)', async () => {
     issuerDid:       ISSUER_DID,
     principalIdHash: tamperedAttestation.principalIdHash,
     sessionId:       `${SESSION_BASE}-3`,
-    actorAgentType:  'test-verifier',
+    actorAgentType:  VERIFIER_AGENT_TYPE,
     recordNullifier: false,  // tamper should fail before recording
   });
   assert.equal(result.valid, false, 'tampered verify should fail');
@@ -197,7 +206,7 @@ test('case 4: wrong ceremonyId (aip-pots-fake-v9999)', async () => {
     issuerDid:       ISSUER_DID,
     principalIdHash: tamperedAttestation.principalIdHash,
     sessionId:       `${SESSION_BASE}-4`,
-    actorAgentType:  'test-verifier',
+    actorAgentType:  VERIFIER_AGENT_TYPE,
     recordNullifier: false,
   });
   assert.equal(result.valid, false, 'wrong-ceremony verify should fail');
@@ -234,7 +243,7 @@ test('case 5: expired epoch (epoch = now - 6min)', async () => {
     issuerDid:       ISSUER_DID,
     principalIdHash: tamperedAttestation.principalIdHash,
     sessionId:       `${SESSION_BASE}-5`,
-    actorAgentType:  'test-verifier',
+    actorAgentType:  VERIFIER_AGENT_TYPE,
     recordNullifier: false,
   });
   assert.equal(result.valid, false, 'expired-epoch verify should fail');
@@ -271,7 +280,7 @@ test('case 6: forged commitmentRoot (in-circuit reject)', async () => {
     issuerDid:       ISSUER_DID,
     principalIdHash: tamperedAttestation.principalIdHash,
     sessionId:       `${SESSION_BASE}-6`,
-    actorAgentType:  'test-verifier',
+    actorAgentType:  VERIFIER_AGENT_TYPE,
     recordNullifier: false,
   });
   assert.equal(result.valid, false, 'forged commitmentRoot should fail');

@@ -3,11 +3,16 @@
 
 /**
  * @file taskEnvelope.js
- * @description AIP v1.0 §6.4 TaskEnvelope — the typed task delegation body.
+ * @description AIP v1.1.0 §7 TaskEnvelope — the typed task delegation body.
+ *
+ * v1.1.0: callbackEndpoint is no longer read from
+ * `process.env.AIP_CALLBACK_ENDPOINT`. The AIP module is
+ * product-neutral and does not read host-prefixed env vars. Hosts
+ * pass the callback endpoint explicitly via the params object.
  *
  * @module aip/taskEnvelope
  * @author AIP Protocol contributors
- * @version 1.0.0
+ * @version 1.1.0
  */
 
 import { randomUUID } from 'crypto';
@@ -51,7 +56,7 @@ export function buildTaskEnvelopeBody(params) {
     taskId:                 randomUUID(),
     taskType:               params.taskType,
     payload:                params.payload || {},
-    callbackEndpoint:       params.callbackEndpoint || process.env.AIP_CALLBACK_ENDPOINT,
+    callbackEndpoint:       params.callbackEndpoint || null,
     timeoutSeconds:         params.timeoutSeconds ?? 300,
     confidenceThreshold:    params.confidenceThreshold ?? 0.72,
     requiresHumanApproval:  params.requiresHumanApproval ?? false,

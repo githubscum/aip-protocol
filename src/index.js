@@ -3,7 +3,7 @@
 
 /**
  * @file index.js
- * @description AIP v1.0 — public barrel for AIP v1.0.
+ * @description AIP v1.1.0 — public barrel for AIP v1.1.0.
  * All external callers import from this file.
  *
  * Usage:
@@ -20,19 +20,19 @@
  *
  * @module aip
  * @author AIP Protocol contributors
- * @version 1.0.0
+ * @version 1.1.0
  */
 
 // ── Constants ──────────────────────────────────────────────────────────
 export {
   AIP_VERSION,
-  AIP_NAMESPACE,
   MESSAGE_TYPES,
   TASK_TYPES,
   WORKFLOW_STATES,
   STATE_TRANSITIONS,
   AUDIT_EVENT_TYPES,
   TRUST_LEVELS,
+  TRUST_LEVEL_NAMES,
   AIP_ERROR_CODES,
   REJECT_PAST_MS,
   REJECT_FUTURE_MS,
@@ -41,6 +41,8 @@ export {
   AUDIT_RETENTION_DAYS,
   KEY_TYPE_ED25519,
   AGENT_CAPABILITIES,
+  AGENT_TYPE_REGISTRY,
+  isRegisteredAgentType,
   capabilitiesFor,
 } from './constants.js';
 

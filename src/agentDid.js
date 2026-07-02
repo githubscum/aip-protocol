@@ -3,22 +3,34 @@
 
 /**
  * @file agentDid.js
- * @description AIP v1.0 §5 Identity Model: AgentDID generation, persistence,
+ * @description AIP v1.1.0 §5 Identity Model: AgentDID generation, persistence,
  * and Ed25519 signing. Conforms to W3C DID v1.0 specification with the
- * AIP-specific method: did:aip:{namespace}:{agentId}.
+ * AIP-specific method: did:aip:<agent-type-code>:<base32>.
  *
- * Each AIP-conformant agent has a unique AgentDID document declared in
- * §5.2 schema. We persist dids + keypairs to a JSON file (single-file
- * local registry, suitable for local-only conformance). The path
- * defaults to the package-internal `aip_dids.json` next to this file;
- * hosts may override with `AIP_DIDS_PATH`.
+ * v1.1.0 wire shape (canonical per whitepaper §2.1 + spec §5.1):
+ *
+ *   DID syntax:
+ *     did:aip:<AGENT_TYPE>:<base32(random-128bit)>
+ *
+ *   DID document:
+ *     {
+ *       id:                 "did:aip:...",
+ *       verificationMethod: [{ id, type, publicKeyMultibase }],
+ *       capabilityVector:   ["research.deep", ...],
+ *       created:            ISO-8601,
+ *       updated:            ISO-8601,
+ *     }
+ *
+ * v1.1.0 drops the v1.0.1 fields that were not in the whitepaper
+ * (version, owner, controller, delegationScope.allowedDelegators,
+ * auditEndpoint). maxDelegationDepth stays per spec §7.4.
  *
  * Per AIP §3.4 Sovereign Identity, key rotation is permitted but the DID
- * never changes. Per §5.5, rotation grace period is 24 hours.
+ * never changes. Per §14.2, rotation grace period is 30 days.
  *
  * @module aip/agentDid
  * @author AIP Protocol contributors
- * @version 1.0.0
+ * @version 1.1.0
  */
 
 import {
@@ -28,16 +40,16 @@ import {
   createPrivateKey,
   createPublicKey,
 } from 'crypto';
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   AIP_VERSION,
-  AIP_NAMESPACE,
   KEY_TYPE_ED25519,
   AGENT_CAPABILITIES,
   capabilitiesFor,
+  isRegisteredAgentType,
   MAX_DELEGATION_DEPTH_DEFAULT,
 } from './constants.js';
 
@@ -47,21 +59,17 @@ const DEFAULT_STORE  = path.join(__dirname, '..', 'aip_dids.json');
 const DID_STORE_PATH = process.env.AIP_DIDS_PATH || DEFAULT_STORE;
 
 // ──────────────────────────────────────────────────────────────────────────
-// JSDoc TYPEDEFS (AIP §5.2 schema-faithful)
+// JSDoc TYPEDEFS (AIP §5.1 / §5.2 schema-faithful, v1.1.0)
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
  * @typedef {Object} AgentDIDDocument
- * @property {string}   did
- * @property {string}   version
- * @property {string}   controller
- * @property {{name: string, org: string, contactProof: string}} owner
- * @property {Array<{id: string, type: string, publicKeyMultibase: string}>} publicKey
+ * @property {string}   id
+ * @property {Array<{id: string, type: string, publicKeyMultibase: string}>} verificationMethod
  * @property {string[]} capabilityVector
- * @property {{allowedDelegators: string[], maxDelegationDepth: number}} delegationScope
- * @property {string}   auditEndpoint
  * @property {string}   created       ISO 8601
  * @property {string}   updated       ISO 8601
+ * @property {number}   maxDelegationDepth   Per spec §7.4
  */
 
 /**
@@ -73,7 +81,7 @@ const DID_STORE_PATH = process.env.AIP_DIDS_PATH || DEFAULT_STORE;
  * @property {AgentDIDDocument} document
  * @property {string}   created
  * @property {string}   updated
- * @property {string|null} revokedAt    Set when key rotation begins; grace period 24h
+ * @property {string|null} revokedAt    Set when key rotation begins; grace period 30d
  */
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -99,6 +107,40 @@ function saveStore(store) {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
+// INTERNAL: base32 (Crockford) — for the canonical DID's <random-id>
+// per whitepaper §2.1 ("lowercase Crockford Base32").
+// ──────────────────────────────────────────────────────────────────────────
+
+const B32_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz'; // Crockford (lowercase, no i/l/o/u)
+
+/**
+ * Encode a Buffer as lowercase Crockford Base32. Per whitepaper §2.1 the
+ * random-id is a 128-bit value drawn from a CSPRNG and encoded in
+ * lowercase Crockford Base32. The Crockford alphabet omits i, l, o, u
+ * to avoid visual ambiguity.
+ */
+function base32Encode(buf) {
+  // Convert bytes to a BigInt
+  let n = 0n;
+  for (const b of buf) n = (n << 8n) | BigInt(b);
+  // Count leading zero bytes — each becomes a leading '0'
+  let leadingZeros = 0;
+  for (const b of buf) {
+    if (b === 0) leadingZeros++;
+    else break;
+  }
+  // Encode
+  let result = '';
+  while (n > 0n) {
+    const r = Number(n & 0x1Fn); // 0x1F = 31
+    result = B32_ALPHABET[r] + result;
+    n >>= 5n;
+  }
+  for (let i = 0; i < leadingZeros; i++) result = '0' + result;
+  return result;
+}
+
+// ──────────────────────────────────────────────────────────────────────────
 // INTERNAL: Ed25519 helpers + multibase encoding (W3C DID spec)
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -114,19 +156,11 @@ function generateEd25519KeyPair() {
  * Convert a SPKI Ed25519 PEM public key to multibase (z6Mk...) per W3C DID spec.
  * Strips the SPKI ASN.1 prefix to leave the 32 raw bytes, then prepends the
  * ed25519-pub multicodec header (0xED 0x01) and base58btc-encodes with the 'z' prefix.
- *
- * For v0.1 we use a slightly different but spec-equivalent representation:
- *   z + base58btc(0xED 0x01 || raw32)
- * This is the standard "Ed25519VerificationKey2020" multibase form.
  */
 function publicKeyToMultibase(publicKeyPem) {
-  // Extract the 32 raw bytes from the SPKI structure
   const keyObj = createPublicKey(publicKeyPem);
-  // raw 32 bytes for Ed25519 per RFC 8410 §3
-  // Node's KeyObject doesn't expose raw bytes directly via DER; use SPKI
-  // and strip the leading 12 bytes (Ed25519 SPKI prefix) leaving the 32-byte key.
   const spki = keyObj.export({ type: 'spki', format: 'der' });
-  // Der-prefix for Ed25519 is 12 bytes (0x30 0x2e 0x30 0x05 0x06 0x03 0x2b 0x65 0x70 0x03 0x21 0x00)
+  // DER prefix for Ed25519 is 12 bytes; remaining 32 bytes are the raw key
   const DER_PREFIX_LEN = 12;
   if (spki.length !== DER_PREFIX_LEN + 32) {
     throw new Error(`Unexpected SPKI length for Ed25519: ${spki.length} bytes`);
@@ -143,16 +177,13 @@ function publicKeyToMultibase(publicKeyPem) {
 const B58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 function base58btcEncode(buf) {
-  // Convert bytes to a BigInt
   let n = 0n;
   for (const b of buf) n = (n << 8n) | BigInt(b);
-  // Count leading zero bytes — each becomes a leading '1'
   let leadingZeros = 0;
   for (const b of buf) {
     if (b === 0) leadingZeros++;
     else break;
   }
-  // Encode the integer to base58
   let result = '';
   while (n > 0n) {
     const r = Number(n % 58n);
@@ -170,45 +201,46 @@ function base58btcEncode(buf) {
 /**
  * Get the existing AgentDID for an agent type, or create one if absent.
  *
- * The AIP module is product-neutral: it does NOT hardcode any specific
- * controller, owner, or audit endpoint. All identity metadata must be
- * supplied by the caller. The module refuses to construct a DID without
- * an explicit `controller`, `owner`, and `auditEndpoint` so a public
- * release cannot accidentally attribute a developer's principal.
+ * v1.1.0: the agentType is the canonical AGENT_TYPE_REGISTRY code
+ * (e.g. 'RESEARCHER', 'BUILDER'). The DID has the form
+ * `did:aip:<AGENT_TYPE>:<base32>`.
  *
- * In practice, callers should not invoke this function directly. They
- * should register a DIDProvider with `setDIDProvider()` at startup and
- * call `getDIDProvider().getDID(agentType)` instead. This function is
- * the underlying "bare" API used by host-side DIDProvider implementations.
+ * The AIP module is product-neutral: it does NOT hardcode any
+ * controller, owner, or audit endpoint. The DID document contains
+ * only the fields mandated by spec §5.2 + whitepaper §2.2.
  *
- * @param {string} agentType - Logical agent name (e.g. 'researcher', 'builder')
- * @param {object} options
- * @param {string} options.controller    - Controller DID. REQUIRED.
- * @param {object} options.owner         - {name, org, contactProof}. REQUIRED.
- * @param {string} options.auditEndpoint - URL of the audit endpoint. REQUIRED.
+ * @param {string} agentType - Canonical agent-type code from AGENT_TYPE_REGISTRY
  * @returns {AgentDIDRecord}
+ * @throws {Error} if the agentType is not in the canonical registry
  */
-export function getOrCreateAgentDID(agentType, options = {}) {
+export function getOrCreateAgentDID(agentType) {
   if (!agentType || typeof agentType !== 'string') {
     throw new Error('agentType is required');
   }
+  const normalized = agentType.toUpperCase();
+  if (!isRegisteredAgentType(normalized)) {
+    const err = new Error(
+      `getOrCreateAgentDID: agentType "${agentType}" is not in the canonical registry. ` +
+      `Valid codes: ${AGENT_TYPE_REGISTRY.join(', ')}.`
+    );
+    err.code = 'AIP_ERR_006';
+    throw err;
+  }
+
   const store = loadStore();
-  const existing = Object.values(store.dids).find(d => d.agentType === agentType);
+  const existing = Object.values(store.dids).find(d => d.agentType === normalized);
   if (existing) return existing;
 
-  // Generate new
-  const id = `${agentType}-${randomUUID().split('-')[0]}`;
-  const did = `did:aip:${AIP_NAMESPACE}:${id}`;
-  const controller    = requireOption('controller',    options.controller);
-  const owner         = requireOwner(options.owner);
-  const auditEndpoint = requireOption('auditEndpoint', options.auditEndpoint);
+  // Generate new DID with the canonical format
+  const randomId = base32Encode(randomBytes(16));  // 128-bit random
+  const did = `did:aip:${normalized}:${randomId}`;
 
   const { privateKeyPem, publicKeyPem } = generateEd25519KeyPair();
   const now = new Date().toISOString();
 
   const record = {
     did,
-    agentType,
+    agentType: normalized,
     privateKeyPem,
     publicKeyPem,
     created: now,
@@ -216,10 +248,7 @@ export function getOrCreateAgentDID(agentType, options = {}) {
     revokedAt: null,
     document: buildDocument({
       did,
-      controller,
-      owner,
-      auditEndpoint,
-      agentType,
+      agentType: normalized,
       publicKeyPem,
       created: now,
       updated: now,
@@ -232,80 +261,28 @@ export function getOrCreateAgentDID(agentType, options = {}) {
 }
 
 /**
- * Refuse to construct a DID without an explicit value. The AIP module
- * is product-neutral; identity-bearing defaults are the caller's
- * responsibility. A missing required option throws AIP_ERR_006.
- */
-function requireOption(name, value) {
-  if (value === undefined || value === null || value === '') {
-    const err = new Error(
-      `getOrCreateAgentDID: required option "${name}" not provided. ` +
-      `The AIP module does not supply identity defaults; pass an explicit ` +
-      `value (typically via the DIDProvider registered with setDIDProvider).`
-    );
-    err.code = 'AIP_ERR_006';
-    throw err;
-  }
-  return value;
-}
-
-/**
- * Validate the owner block. The AIP module never reads environment
- * variables for identity; the owner must be supplied explicitly by the
- * caller (typically via the DIDProvider).
- *
- * @param {object|undefined} explicit
- * @returns {{name: string, org: string, contactProof: string}}
- */
-function requireOwner(explicit) {
-  if (!explicit || typeof explicit !== 'object') {
-    return requireOption('owner', null);
-  }
-  if (!explicit.name || !explicit.org) {
-    const err = new Error(
-      'getOrCreateAgentDID: options.owner must include {name, org, contactProof}. ' +
-      'The AIP module does not read host-prefixed env vars; supply the principal explicitly ' +
-      '(typically via the DIDProvider registered with setDIDProvider).'
-    );
-    err.code = 'AIP_ERR_006';
-    throw err;
-  }
-  return {
-    name: explicit.name,
-    org: explicit.org,
-    contactProof: explicit.contactProof || '',
-  };
-}
-
-/**
  * Construct a fresh AgentDIDDocument per AIP §5.2 schema.
+ *
+ * v1.1.0: only the canonical fields per whitepaper §2.2.
  *
  * @private
  */
 function buildDocument({
-  did, controller, owner, auditEndpoint, agentType, publicKeyPem, created, updated,
+  did, agentType, publicKeyPem, created, updated,
 }) {
   return {
-    did,
-    version: AIP_VERSION,
-    controller,
-    owner,
-    publicKey: [
+    id: did,
+    verificationMethod: [
       {
         id: `${did}#key-1`,
         type: KEY_TYPE_ED25519,
         publicKeyMultibase: publicKeyToMultibase(publicKeyPem),
       },
     ],
-    capabilityVector: capabilitiesFor(agentType.toUpperCase()) ||
-                      capabilitiesFor('RESEARCHER'),
-    delegationScope: {
-      allowedDelegators: [controller],
-      maxDelegationDepth: MAX_DELEGATION_DEPTH_DEFAULT,
-    },
-    auditEndpoint,
+    capabilityVector: capabilitiesFor(agentType),
     created,
     updated,
+    maxDelegationDepth: MAX_DELEGATION_DEPTH_DEFAULT,
   };
 }
 
@@ -356,16 +333,17 @@ export function verify(agentType, signatureB64Url, payloadBytes) {
 }
 
 /**
- * Begin key rotation for an agent. Per AIP §5.5, the old key has a 24-hour grace
- * period before being considered revoked (revokedAt is set; verifier must then
- * check and reject keys past their grace window).
+ * Begin key rotation for an agent. Per AIP §14.2, the old key has a
+ * 30-day grace period before being considered revoked (revokedAt is
+ * set; verifier must then check and reject keys past their grace
+ * window).
  *
  * @param {string} agentType
  * @returns {AgentDIDRecord} The new record (with rotated key)
  */
 export function rotateKey(agentType) {
   const store = loadStore();
-  const existing = Object.values(store.dids).find(d => d.agentType === agentType);
+  const existing = Object.values(store.dids).find(d => d.agentType === agentType.toUpperCase());
   if (!existing) throw new Error(`No AgentDID exists for ${agentType}; call getOrCreate first`);
 
   // Mark existing as revoked (with grace period)
@@ -376,7 +354,7 @@ export function rotateKey(agentType) {
   const now = new Date().toISOString();
   const newRecord = {
     did: existing.did,                  // DID itself never changes (§5.5)
-    agentType,
+    agentType: existing.agentType,
     privateKeyPem,
     publicKeyPem,
     created: existing.created,
@@ -384,10 +362,7 @@ export function rotateKey(agentType) {
     revokedAt: null,
     document: buildDocument({
       did: existing.did,
-      controller: existing.document.controller,
-      owner: existing.document.owner,
-      auditEndpoint: existing.document.auditEndpoint,
-      agentType,
+      agentType: existing.agentType,
       publicKeyPem,
       created: existing.created,
       updated: now,

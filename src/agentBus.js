@@ -3,15 +3,16 @@
 
 /**
  * @file agentBus.js
- * @description AIP §6 message bus — generic, product-neutral primitive for
- * routing signed MessageEnvelopes between local agents. In v0.1 both the
- * sender and the recipient are local agent instances (same process, but
- * distinct DIDs / keys); v0.2 will route across the wire to remote agents.
+ * @description AIP v1.1.0 §6 message bus — generic, product-neutral primitive
+ * for routing signed MessageEnvelopes between local agents. In v1.1.0 both
+ * the sender and the recipient are local agent instances (same process,
+ * but distinct DIDs / keys); v1.2 will route across the wire to remote
+ * agents.
  *
  * The bus wraps createMessageEnvelope + verifyMessageEnvelope (AIP §6) and
  * adds:
  *   - per-conversation log (in-memory + JSONL file for persistence)
- *   - per-session messageId replay protection
+ *   - per-session envelopeId replay protection
  *   - audit entry on every send + receive (`CONVERSATION_MESSAGE`)
  *   - handler registry (agents register a handler keyed by messageType)
  *   - a `request()` convenience that sends a TASK and awaits a RESULT
@@ -20,9 +21,13 @@
  * Everything here is product-agnostic. Host-specific workflows live in the
  * host application's `workflows/` directory and use this bus as a substrate.
  *
+ * v1.1.0 wire-format alignment: `envelope.messageId` → `envelope.envelopeId`,
+ * `envelope.sender.did` → `envelope.from`, `envelope.recipient.did` →
+ * `envelope.to`, `envelope.timestamp` → `envelope.issuedAt`.
+ *
  * @module aip/agentBus
  * @author AIP Protocol contributors
- * @version 0.1.0
+ * @version 1.1.0
  */
 
 import fs from 'fs';
@@ -48,14 +53,14 @@ const LOG_PATH = process.env.AIP_CONVERSATION_LOG_PATH || DEFAULT_LOG_PATH;
  * @property {string}         id                 - local log id
  * @property {string}         conversationId     - groups a thread of related messages
  * @property {string}         sessionId          - AIP session id (AIP §6)
- * @property {string}         messageId          - AIP envelope.messageId (replay protection)
+ * @property {string}         envelopeId         - AIP envelope.envelopeId (replay protection)
  * @property {string}         fromDid
  * @property {string|null}    fromAgentType
  * @property {string}         toDid
  * @property {string|null}    toAgentType
- * @property {string}         messageType        - HELLO | CAPABILITY | ACCEPT | REJECT | TASK | RESULT | ERROR | CLOSE
+ * @property {string}         messageType        - HANDSHAKE_OFFER | HANDSHAKE_REPLY | TASK | RESULT | ERROR | ...
  * @property {string}         aipVersion
- * @property {string}         timestamp          - ISO-8601
+ * @property {string}         issuedAt           - ISO-8601
  * @property {string}         direction          - 'send' | 'receive'
  * @property {object}         body
  * @property {string|null}    correlationId      - links a RESULT to its TASK
@@ -106,14 +111,14 @@ function fromEnvelope({ envelope, direction, conversationId, correlationId, inRe
     id:             randomUUID(),
     conversationId: envelope.sessionId,           // AIP sessionId == conversationId
     sessionId:      envelope.sessionId,
-    messageId:      envelope.messageId,
-    fromDid:        envelope.sender?.did    ?? null,
-    fromAgentType:  envelope.sender?.keyId  ?? null,   // local keyId encodes agentType
-    toDid:          envelope.recipient?.did ?? null,
-    toAgentType:    agentTypeForDid(envelope.recipient?.did) ?? null,
+    envelopeId:     envelope.envelopeId,
+    fromDid:        envelope.from ?? null,
+    fromAgentType:  envelope.from ? agentTypeForDid(envelope.from) : null,
+    toDid:          envelope.to ?? null,
+    toAgentType:    agentTypeForDid(envelope.to) ?? null,
     messageType:    envelope.messageType,
     aipVersion:     envelope.aipVersion,
-    timestamp:      envelope.timestamp,
+    issuedAt:       envelope.issuedAt,
     direction,
     body:           envelope.body,
     correlationId:  correlationId ?? null,
@@ -167,7 +172,7 @@ export function hasHandler(messageType) {
  * @param {object} params
  * @param {string} params.fromAgentType  - The local agent type initiating the send
  * @param {string} params.toDid          - The recipient's AgentDID
- * @param {string} params.messageType    - One of MESSAGE_TYPES (HELLO|CAPABILITY|ACCEPT|REJECT|TASK|RESULT|ERROR|CLOSE)
+ * @param {string} params.messageType    - One of MESSAGE_TYPES
  * @param {string} params.sessionId      - AIP session id
  * @param {object} params.body           - The envelope body
  * @param {BusSendOpts} [params.opts]    - Optional conversation metadata
@@ -207,7 +212,7 @@ export function send({ fromAgentType, toDid, messageType, sessionId, body, opts 
     summary:      `${messageType} → ${toDid.slice(0, 32)}...`,
     payload: {
       direction:    'send',
-      messageId:    envelope.messageId,
+      envelopeId:   envelope.envelopeId,
       messageType,
       toDid,
       conversationId: entry.conversationId,
@@ -238,11 +243,11 @@ export async function receive(envelope, asAgentType) {
   if (!envelope)        throw new Error('agentBus.receive: envelope required');
   if (!asAgentType)     throw new Error('agentBus.receive: asAgentType required');
 
-  // In v0.1 (local-only), the sender's DID is also a local agent. Look
+  // In v1.1.0 (local-only), the sender's DID is also a local agent. Look
   // up the sender's agentType from the DID — that's the agent whose
-  // public key should verify the signature. (In v0.2 the DID will be
+  // public key should verify the signature. (In v1.2 the DID will be
   // remote and we'd resolve it via a DID registry / DID method.)
-  const senderAgentType = agentTypeForDid(envelope.sender?.did) || asAgentType;
+  const senderAgentType = agentTypeForDid(envelope.from) || asAgentType;
   const verify = verifyMessageEnvelope(envelope, senderAgentType);
 
   const entry = fromEnvelope({
@@ -265,12 +270,12 @@ export async function receive(envelope, asAgentType) {
       sessionId:      envelope.sessionId,
       eventType:      'CONVERSATION_MESSAGE',
       actorAgentType: asAgentType,
-      summary:        `REJECTED ${envelope.messageType} from ${envelope.sender?.did?.slice(0, 32) || '?'}: ${verify.reason}`,
+      summary:        `REJECTED ${envelope.messageType} from ${envelope.from?.slice(0, 32) || '?'}: ${verify.reason}`,
       payload: {
         direction:  'receive',
-        messageId:  envelope.messageId,
+        envelopeId: envelope.envelopeId,
         messageType: envelope.messageType,
-        fromDid:    envelope.sender?.did,
+        fromDid:    envelope.from,
         errorCode:  verify.errorCode,
         reason:     verify.reason,
       },
@@ -284,7 +289,7 @@ export async function receive(envelope, asAgentType) {
   if (handler) {
     let replyBody = null;
     try {
-      replyBody = await handler(envelope, { fromAgentType: asAgentType, toAgentType: envelope.sender?.keyId });
+      replyBody = await handler(envelope, { fromAgentType: asAgentType, toAgentType: agentTypeForDid(envelope.from) });
       entry.handlerResult = 'ok';
     } catch (err) {
       entry.handlerResult = 'error';
@@ -294,7 +299,7 @@ export async function receive(envelope, asAgentType) {
         eventType:      'TASK_FAILED',
         actorAgentType: asAgentType,
         summary:        `Handler for ${envelope.messageType} threw: ${err.message}`,
-        payload: { envelopeMessageId: envelope.messageId, error: err.message },
+        payload: { envelopeId: envelope.envelopeId, error: err.message },
       });
     }
 
@@ -303,18 +308,18 @@ export async function receive(envelope, asAgentType) {
       const replyMessageType = (envelope.messageType === 'TASK') ? 'RESULT' : envelope.messageType;
       replyEntry = send({
         fromAgentType: asAgentType,
-        toDid:         envelope.sender?.did,
+        toDid:         envelope.from,
         messageType:   replyMessageType,
         sessionId:     envelope.sessionId,
         body: {
           ...replyBody,
-          inReplyTo:    envelope.messageId,
-          correlationId: envelope.body?.correlationId ?? envelope.messageId,
+          inReplyTo:    envelope.envelopeId,
+          correlationId: envelope.body?.correlationId ?? envelope.envelopeId,
         },
         opts: {
           conversationId: envelope.sessionId,
-          correlationId:  envelope.body?.correlationId ?? envelope.messageId,
-          inReplyTo:      envelope.messageId,
+          correlationId:  envelope.body?.correlationId ?? envelope.envelopeId,
+          inReplyTo:      envelope.envelopeId,
         },
       });
     }
@@ -328,12 +333,12 @@ export async function receive(envelope, asAgentType) {
     sessionId:      envelope.sessionId,
     eventType:      'CONVERSATION_MESSAGE',
     actorAgentType: asAgentType,
-    summary:        `RECEIVED ${envelope.messageType} from ${envelope.sender?.did?.slice(0, 32) || '?'}`,
+    summary:        `RECEIVED ${envelope.messageType} from ${envelope.from?.slice(0, 32) || '?'}`,
     payload: {
       direction:     'receive',
-      messageId:     envelope.messageId,
+      envelopeId:    envelope.envelopeId,
       messageType:   envelope.messageType,
-      fromDid:       envelope.sender?.did,
+      fromDid:       envelope.from,
       conversationId: entry.conversationId,
       correlationId:  entry.correlationId,
       bodySize:      JSON.stringify(envelope.body || {}).length,
@@ -439,15 +444,15 @@ export function listConversations({ limit = 20 } = {}) {
       byConv.set(key, {
         conversationId: key,
         sessionId:      m.sessionId,
-        startedAt:      m.timestamp,
-        lastAt:         m.timestamp,
+        startedAt:      m.issuedAt,
+        lastAt:         m.issuedAt,
         messageCount:   0,
         participants:   new Set(),
       });
     }
     const c = byConv.get(key);
     c.messageCount++;
-    c.lastAt = m.timestamp;
+    c.lastAt = m.issuedAt;
     if (m.fromDid) c.participants.add(m.fromDid);
     if (m.toDid)   c.participants.add(m.toDid);
   }

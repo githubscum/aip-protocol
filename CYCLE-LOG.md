@@ -1,8 +1,362 @@
 # CYCLE LOG — @aip-protocol/aip
 
-**Run date:** 2026-07-01
-**Release:** v1.0.1
-**Status:** Initial standalone release.
+**Run date:** 2026-07-02 (v1.1.0 in progress)
+**Release:** v1.1.0 (planned)
+**Status:** v1.1.0 spec↔whitepaper↔code alignment in progress.
+**Previous release:** v1.0.1 (2026-06-30) — see prior entries below.
+
+**Companion docs:**
+- **Canonical:** `docs/AIP-whitepaper.md` and `docs/AIP-whitepaper-concise.md`
+  (the whitepaper is the normative source per the 2026-07-02 decision
+  — implementation, including the spec, aligns to the whitepaper, not
+  the other way around).
+- Normative spec: `docs/aip-v1.0-spec.md` (being rewritten to track the
+  whitepaper; the canonical authority is the whitepaper)
+- README: `README.md` (status, install, scope)
+- Brand-neutrality: `scripts/brand-neutrality.mjs` + `scripts/smoke.mjs` §1
+
+---
+
+## 0. How to read this log
+
+This is the reasoning narrative for the v1.1.0 release. The previous
+v1.0.1 entries are preserved below; they describe what shipped in
+v1.0.1 and what the open follow-ups were. The v1.1.0 entries (this
+update) describe the alignment work and the v1.1.0 deploy.
+
+If you have 5 minutes, read:
+- **§A** — Top-level decisions for v1.1.0 (whitepaper-is-canonical,
+  wire-breaking changes, scope)
+- **§B** — Drift inventory (the actual list of code↔whitepaper gaps
+  this release closes)
+- **§F** — Verification commands
+
+---
+
+## A. v1.1.0 top-level decisions
+
+### A.1 The whitepaper is canonical
+
+Effective this release, the whitepaper (`docs/AIP-whitepaper.md` and
+its concise companion) is the authoritative source for the AIP
+protocol. The spec (`docs/aip-v1.0-spec.md`) and the code
+(`src/`, `circuits/`, `tests/`) align to the whitepaper, not the
+other way around. If any of the three disagree, the whitepaper wins
+and the others are corrected to match.
+
+**Why this hierarchy?** The whitepaper is reviewed for clarity,
+correctness, and adversarial reading. The spec is a
+machine-readable companion. The code is a single implementation
+of the spec. A reader building a different implementation should
+follow the whitepaper; the spec and code are reference, not
+authority.
+
+**Implication for this release:** where the existing spec and the
+existing code disagree with the whitepaper, the spec and code are
+corrected. The spec retains its normative voice; it is rewritten,
+not appended to.
+
+### A.2 v1.1.0 is wire-breaking
+
+The drift inventory (§B) shows that the v1.0.1 code uses a
+**pre-v1.0** envelope field set (`messageId`/`sender`/`recipient`/
+`timestamp`) and a **pre-v1.0** audit entry shape (`auditId`/
+`actorDID`/`previousEntryHash`) that the v1.0.1 spec already
+overrides with the canonical names (`envelopeId`/`from`/`to`/
+`issuedAt`/`expiresAt`/`previousHash` for envelopes;
+`entryId`/`actorAgentType`/`previousHash`/`aipVersion`/`issuedAt`/
+`entryHash`/`signature` for audit entries). The v1.0.1 spec was
+not fully implemented; the wire protocol that the v1.0.1 code
+emits is not the wire protocol the v1.0.1 spec describes.
+
+v1.1.0 closes the gap. The wire format changes:
+
+- `AIP_VERSION` bumps from `'1.0.1'` to `'1.1.0'`.
+- The envelope `messageId` field becomes `envelopeId`. The
+  `sender` block (with `did` and `keyId` sub-fields) becomes
+  top-level `from: AgentDID`. The `recipient.did` block becomes
+  top-level `to: AgentDID | AgentDID[]`. `timestamp` becomes
+  `issuedAt`. A new `expiresAt` is added (default
+  `issuedAt + 5 minutes`). `previousHash` is added to chain
+  envelopes within a session per spec §4.1.
+- The audit entry `auditId` becomes `entryId`. The
+  `actorDID: string` becomes `actorAgentType: string`. The
+  `previousEntryHash` becomes `previousHash` (matches
+  envelope). A top-level `aipVersion: '1.1.0'` is added. The
+  `timestamp` becomes `issuedAt`. The `entryHash` and `signature`
+  fields are unchanged in name.
+- The DID method becomes `did:aip:<agent-type-code>:<base32>` per
+  the whitepaper §2.1 (replacing the v1.0.1 placeholder
+  `did:aip:{namespace}:{agent-type-uuid-prefix}`).
+- The DID document uses `verificationMethod` (W3C term) instead
+  of `publicKey`. The `owner` and `controller` fields are
+  dropped (not present in the whitepaper's AgentDID document
+  shape; identity is established by the key and the capability
+  vector).
+- The handshake state machine is corrected to
+  `INIT → OFFER_SENT → REPLY_SENT → ESTABLISHED → CLOSED` with
+  `OFFER_REJECTED` as a terminal branch. The v1.0.1 code's
+  `INITIATED → OFFER_SENT → ESTABLISHED | REJECTED` collapses
+  the `REPLY_SENT` state and skips `CLOSED`; this is corrected.
+- The handshake body fields are renamed to the whitepaper
+  terms: `requestedCapabilities` → `requestedCaps`,
+  `sessionPurpose` → `purpose`, `principalProof` →
+  `principalAttestation`, `agentDID` → `agentDid` (block
+  containing the full DID document), and the OFFER adds
+  `offeredCaps` and `lightweight: boolean` (per whitepaper §3
+  and spec §6.5).
+- The default delegation depth becomes `5` (matches spec §7.4
+  and whitepaper). The v1.0.1 code default of `2` is corrected.
+- The default session TTL becomes `86400` seconds (24h, per
+  spec §6.6 and whitepaper). The v1.0.1 code default of `3600`
+  is corrected.
+- The key rotation grace period becomes `30 * 24 * 60 * 60 *
+  1000` (30 days, per spec §14.2). The v1.0.1 code default of
+  `24 hours` is corrected.
+- The trust levels become numeric `0..3` per spec §12.2. The
+  v1.0.1 code's `VERIFIED`/`TRUSTED`/`PROVISIONAL`/
+  `UNTRUSTED` string enum is replaced.
+- The error code registry is expanded from 26 to 50 codes per
+  spec §16. The v1.0.1 code is missing codes `034`-`050` and
+  several earlier codes; the registry is grown.
+- The capability identifiers in `AGENT_CAPABILITIES` are
+  corrected to the canonical `<domain>.<verb>[.<modifier]>`
+  form per spec §12.1 and whitepaper §2. The v1.0.1 code uses
+  `synthesize.code`, `analyze.code`, `delegate.activate` etc.
+  which mix action verbs with the noun-first canonical form.
+- The OPALRunner uses `TASK_SUBMITTED` / `TASK_STARTED` /
+  `TASK_COMPLETE` etc. correctly already; no change needed
+  there.
+- The peer registry adds the `lightweight` flag handling (for
+  §6.5 LIGHTWEIGHT_HANDSHAKE mode). The `LIGHTWEIGHT_HANDSHAKE`
+  is implemented as a v1.1.0 follow-up to the spec.
+
+**v1.1.0 is wire-breaking** by design. There are no external
+consumers at this version (per the v1.0.1 release notes); the
+host integration is the only consumer, and the host is updated
+in lockstep.
+
+### A.3 Out of scope for v1.1.0 (deferred to v1.2+)
+
+- **Production Halo2 tooling.** The `aip-attest-v1` circuit
+  remains a Groth16/BN254 placeholder; the proving system ID
+  remains `groth16-bn254-v1`. Production-grade Halo2 tooling is
+  v1.2+ (consistent with v1.0.1's `KNOWN-LIMITS.md`).
+- **Community Powers-of-Tau.** The `aip-pots-v1` ceremony
+  remains single-party. Community PoT is v1.2+.
+- **Routing layer (§11 normative).** A production routing layer
+  (per spec §11.2 precedence) is v1.2+. The package exposes the
+  `ROUTING_DECISION` envelope type but does not implement the
+  precedence rules.
+- **`LIGHTWEIGHT_HANDSHAKE` interop mode (§6.5).** The flag
+  is plumbed through the handshake, but the JWT-style fallback
+  is not implemented in v1.1.0. v1.2 follow-up.
+- **Wire-level peer resolution (`aip-peer-discovery-v1`).**
+  Peers are still local-registry only.
+
+---
+
+## B. Drift inventory (v1.0.1 code vs. whitepaper/spec)
+
+This is the full list of code↔whitepaper gaps that v1.1.0 closes.
+Each item has a `B.x` label so the commits and PRs can reference it.
+
+### B.1 Envelope field names (S1, S3)
+
+- **B.1.1** `messageId` → `envelopeId`. Used in
+  `messageEnvelope.js`, `handshake.js`, `agentBus.js`,
+  `nullifierStore.js`, `tests/`. JSDoc updates.
+- **B.1.2** `sender: {did, keyId}` → top-level `from: AgentDID`.
+  Used in `messageEnvelope.js`, `handshake.js`, `agentBus.js`.
+  The `keyId` is dropped from the wire (it's derivable from the
+  DID document).
+- **B.1.3** `recipient.did` → top-level `to: AgentDID |
+  AgentDID[]`. Spec §4.1 allows array for fan-out.
+- **B.1.4** `timestamp` → `issuedAt`.
+- **B.1.5** Add `expiresAt: ISO-8601` (default
+  `issuedAt + 5 minutes` per the spec's `REJECT_PAST_MS` /
+  `REJECT_FUTURE_MS` symmetry). Verifier rejects envelopes
+  whose `expiresAt < now`.
+- **B.1.6** Add `previousHash: hex | null`. The first envelope
+  in a session has `previousHash = null`; subsequent envelopes
+  chain to the prior envelope's hash (per spec §4.1 and §6.4
+  genesis).
+
+### B.2 Audit entry field names (S2)
+
+- **B.2.1** `auditId` → `entryId`.
+- **B.2.2** `actorDID: string` → `actorAgentType: string`
+  (matches spec §10.1; the actorDID is implicit from the
+  agent type and is included in the signature verification
+  path, not on the wire).
+- **B.2.3** `previousEntryHash` → `previousHash` (matches
+  envelope).
+- **B.2.4** Add `aipVersion: '1.1.0'` top-level field.
+- **B.2.5** `timestamp` → `issuedAt`.
+- **B.2.6** `entryHash` and `signature` keep their names; the
+  signature now covers `previousHash` (the new field) so
+  replay across a session is impossible.
+
+### B.3 Error code registry (S6)
+
+- **B.3.1** Expand `AIP_ERROR_CODES` from 26 entries to 50
+  per spec §16. Add: `AIP_ERR_021`-`AIP_ERR_028` (capabilities
+  / consent / scopes), `AIP_ERR_034`-`AIP_ERR_038` (routing
+  / data class), `AIP_ERR_040`-`AIP_ERR_047` (sessions /
+  resumption / transport), `AIP_ERR_048`-`AIP_ERR_050` (keys /
+  principal).
+- **B.3.2** Rename a few existing codes to match spec names
+  exactly:
+  - `AIP_ERR_001 UNTRUSTED_AGENT` → `AIP_ERR_001
+    HANDSHAKE_OFFER_EXPIRED`
+  - `AIP_ERR_002 CAPABILITY_NOT_MET` → `AIP_ERR_002
+    HANDSHAKE_OFFER_REJECTED`
+  - `AIP_ERR_003 RATE_LIMIT_EXCEEDED` → kept (re-registered)
+  - `AIP_ERR_004 DID_RESOLUTION_FAILED` → `AIP_ERR_004
+    AGENT_DID_NOT_FOUND`
+  - `AIP_ERR_005 SIGNATURE_INVALID` → `AIP_ERR_008
+    SIGNATURE_VERIFICATION_FAILED` (number shifts)
+  - `AIP_ERR_013 TIMESTAMP_OUT_OF_RANGE` → kept (the spec
+    doesn't define a 013; the v1.0.1 name is a reasonable
+    match for the spec's `REJECT_PAST_MS` behavior; keep with
+    the v1.0.1 number and name)
+  - `AIP_ERR_017 KEY_REVOKED` → `AIP_ERR_049 KEY_REVOKED`
+  - `AIP_ERR_020 VERSION_NOT_SUPPORTED` → kept (the spec
+    doesn't define a 020 explicitly; the v1.0.1 number and
+    name are a reasonable match for unsupported version)
+
+  The audit log entries written by v1.0.1 code will reference
+  v1.0.1 code names; the `verifyChain` function tolerates
+  legacy codes (logs a warning but doesn't fail the chain).
+
+### B.4 Handshake state machine (S4)
+
+- **B.4.1** Add the `REPLY_SENT` state between `OFFER_SENT`
+  and `ESTABLISHED`. The v1.0.1 code collapses this; the
+  spec requires it for §6.7 ACK handling (the REPLY_SENT
+  state holds the envelope before the recipient's ACK is
+  received).
+- **B.4.2** Add the `OFFER_REJECTED` state as a terminal
+  branch from `OFFER_SENT`. The v1.0.1 code uses `REJECTED`
+  which doesn't match the spec.
+- **B.4.3** Add the `CLOSED` state as a terminal branch
+  from `ESTABLISHED`. Sessions are explicitly closed via
+  the `CLOSED` transition, not silently dropped.
+- **B.4.4** Implement `sendReply()` as a separate envelope
+  emit (currently collapsed into `sendReply` returning the
+  envelope object without going through the `REPLY_SENT`
+  state).
+
+### B.5 Handshake body shapes (S5)
+
+- **B.5.1** OFFER body: rename `requestedCapabilities` →
+  `requestedCaps`, `sessionPurpose` → `purpose`, `principalProof`
+  → `principalAttestation`. Add `offeredCaps: string[]` and
+  `lightweight: boolean` (default `false`).
+- **B.5.2** REPLY accept body: rename `matchedCapabilities` →
+  `matchedCaps`, `responderNonce` stays, drop
+  `rateLimit`/`estimatedLatency`/`pricingModel`/
+  `deprecationNotices` (not in the whitepaper's REPLY shape;
+  the spec only has `matchedCaps`/`sessionTtl`/`responderNonce`).
+- **B.5.3** REPLY reject body: rename `missingCapabilities` →
+  `unsupportedCapabilities` (matches spec §6.3 naming).
+- **B.5.4** Wire the `lightweight: true` flag through the
+  verifier so LIGHTWEIGHT_HANDSHAKE interop can be flagged
+  (the JWT-style fallback itself is a v1.2 follow-up; the
+  flag is plumbed in v1.1.0).
+
+### B.6 DID method and DID document
+
+- **B.6.1** DID syntax: `did:aip:<agent-type-code>:<base32>`.
+  The v1.0.1 code uses `did:aip:{namespace}:{agent-type-uuid-prefix}`,
+  which puts the namespace first and uses a UUID fragment. The
+  whitepaper puts the agent-type first. The `AIP_NAMESPACE` env
+  var is removed (no namespace field in the canonical DID).
+- **B.6.2** DID document: `publicKey` → `verificationMethod`
+  (W3C term). Drop `version` (not in the whitepaper). Drop
+  `owner` and `controller` (not in the whitepaper; the key
+  + capability vector + `created`/`updated` is the full
+  document per §5.2 of the whitepaper). Drop
+  `delegationScope.allowedDelegators` (not in the whitepaper;
+  the spec's `MAX_DELEGATION_DEPTH_DEFAULT` is enforced at
+  envelope validation, not encoded in the DID document).
+  Keep `delegationScope.maxDelegationDepth` (matches spec
+  §7.4). Keep `auditEndpoint` (not explicitly in the
+  whitepaper but referenced; retain as optional metadata).
+
+### B.7 Defaults and constants
+
+- **B.7.1** `MAX_DELEGATION_DEPTH_DEFAULT`: 2 → 5.
+- **B.7.2** `DEFAULT_SESSION_TTL_SECONDS`: 3600 → 86400.
+- **B.7.3** `KEY_ROTATION_GRACE_MS` (in `peerRegistry.js`): 24h
+  → 30 days.
+- **B.7.4** Trust levels: replace string enum with numeric
+  `0..3` per spec §12.2.
+
+### B.8 Host-prefixed env vars
+
+- **B.8.1** `AIP_NAMESPACE` in `constants.js` — removed
+  (see B.6.1).
+- **B.8.2** `AIP_CALLBACK_ENDPOINT` direct read in `opal.js`
+  line 230 — remove; the callback endpoint is supplied by
+  the host via the `DIDProvider` or a new
+  `setCallbackEndpoint()` registration, not via env.
+
+### B.9 Capability identifiers
+
+- **B.9.1** `AGENT_CAPABILITIES` strings corrected to
+  canonical `<domain>.<verb>[.<modifier>]` form. The
+  v1.0.1 set uses mixed forms (`synthesize.code` →
+  `build.code`; `analyze.code` → `review.code`; etc.).
+
+### B.10 Routing layer
+
+- **B.10.1** `ROUTING_DECISION` envelope type is already
+  in the `MESSAGE_TYPES` registry. v1.1.0 does not
+  implement the §11.2 precedence rules. The envelope type
+  exists for hosts to emit; the precedence logic is a
+  v1.2+ follow-up.
+
+### B.11 OPAL phase names
+
+- **B.11.1** `OPAL_PHASES` are already `ORIENT`/`PLAN`/
+  `EXECUTE`/`LEARN`. No change.
+
+### B.12 Tests
+
+- **B.12.1** Tests are updated to use the new envelope
+  field names (`envelopeId`/`from`/`to`/`issuedAt`/
+  `expiresAt`/`previousHash`).
+- **B.12.2** Tests are updated to use the new audit entry
+  field names (`entryId`/`actorAgentType`/`previousHash`/
+  `aipVersion`/`issuedAt`).
+- **B.12.3** New test: envelope `previousHash` chains
+  within a session.
+- **B.12.4** New test: envelope `expiresAt` rejection.
+- **B.12.5** New test: handshake reaches `REPLY_SENT`
+  state and only then transitions to `ESTABLISHED` or
+  `OFFER_REJECTED`.
+- **B.12.6** New test: handshake reaches `CLOSED` on
+  explicit session close.
+
+### B.13 Workflow state machine
+
+- **B.13.1** `WORKFLOW_STATES`: drop `AWAITING_APPROVAL`
+  and `VETOED` (not in spec §13.3). Keep `PENDING`/
+  `RUNNING`/`COMPLETE`/`FAILED`/`CANCELLED`. Add
+  `CANCELLED` (the spec has it; v1.0.1 doesn't).
+
+### B.14 Reading the drift
+
+The drift is real and was acknowledged in the v1.0.1
+CYCLE-LOG §6.1 ("Code review of `src/handshake.js` after
+the rewrite — I did not do a line-by-line diff against a
+reference implementation") and §6.5 ("No public npm
+publish dry-run") and §6.6 ("No CI workflow"). The v1.0.1
+release shipped a partially-aligned implementation; v1.1.0
+completes the alignment.
+
+---
 
 **Companion docs:**
 - Normative spec: `docs/aip-v1.0-spec.md`
@@ -570,3 +924,109 @@ will help you figure out which assumption broke.
 ---
 
 *End of v1.0.1 release cycle log.*
+
+---
+
+# v1.1.0 release cycle log — 2026-07-02
+
+## G. Test alignment for v1.1.0
+
+### G.1 Test files updated
+
+Three test files in `tests/` were rewritten (or created new) to
+match the v1.1.0 wire format:
+
+- `tests/handshake.test.js` — REWRITTEN. The v1.0.1 test
+  referenced `did:aip:test:handshake-smoke-root` literals and
+  passed a `TEST_IDENTITY` options object (with `controller`,
+  `owner`, `auditEndpoint`) to `getOrCreateAgentDID()`. Both
+  forms are gone in v1.1.0: the DID method is now
+  `did:aip:<AGENT_TYPE>:<base32>`, and `getOrCreateAgentDID`
+  takes a single `agentType` argument. The test now uses
+  `getOrCreateAgentDID('BUILDER')` and
+  `getOrCreateAgentDID('REVIEWER')` to produce the DIDs the
+  test exercises. The body field assertions were updated to
+  the v1.1.0 names (`requestedCaps`, `matchedCaps`,
+  `unsupportedCapabilities`, `purpose`, `principalAttestation`,
+  `agentDid`, `decision: 'accept'|'reject'`). State machine
+  states were updated to `OFFER_REJECTED` and `CLOSED`. A
+  `before()` hook was added to register a `DIDProvider` (the
+  AIP module refuses to sign without one).
+- `tests/attestation.test.js` — REWRITTEN. Same
+  `TEST_IDENTITY` removal. The issuer is now a
+  `RESEARCHER` agent type and the verifier is a `BUILDER`.
+  The synthetic `did:aip:test:attestation-smoke` literal is
+  gone; the test reads the DID that
+  `getOrCreateAgentDID('RESEARCHER').did` produces.
+- `tests/envelope.test.js` — NEW. 8 cases covering the
+  v1.1.0 envelope wire format: shape (the v1.0.1 names are
+  explicitly absent), fresh verify acceptance, duplicate
+  envelopeId → `AIP_ERR_012`, `previousHash` chain break
+  → `AIP_ERR_009`, expired `expiresAt` → `AIP_ERR_001`,
+  future-dated `issuedAt` → `AIP_ERR_013`, tampered body
+  → `AIP_ERR_008`, `aipVersion` mismatch → `AIP_ERR_020`.
+- `tests/auditLog.test.js` — NEW. 5 cases covering the
+  v1.1.0 audit entry wire format: first entry's
+  `previousHash = null` per §10.2, subsequent entry chains
+  to the prior entry's `entryHash`, `verifyChain` happy
+  path, on-disk tamper detection, `listEntries` newest
+  first.
+
+### G.2 Bug found and fixed: chain-tracking collision
+
+The `verifyMessageEnvelope` code in `src/messageEnvelope.js`
+maintains in-memory state for the per-session chain anchor
+and the per-envelope duplicate set. v1.0.1 (and an early
+v1.1.0 draft) updated this state in **both** `createMessageEnvelope`
+and `verifyMessageEnvelope`. That made the local agent's
+own `verifyMessageEnvelope` call fail: the constructor
+already marked the envelopeId as seen, so the verify call
+returned `AIP_ERR_012`; and the constructor had already
+recorded a chain anchor, so a verify on the first envelope
+of a session (with `previousHash = null`) returned
+`AIP_ERR_009`.
+
+The fix splits the state into two separate maps:
+- `_creatorChainAnchor` — updated only by the constructor;
+  the next constructor in the same session reads it to
+  auto-chain the new envelope's `previousHash`.
+- `_latestEnvelopeHash` / `_seenEnvelopeIds` — updated only
+  by the verifier. The verifier's "is this the first
+  envelope of the session" check is based on this map, so
+  the local agent's own verify call is not poisoned by its
+  own constructor.
+
+All 24 unit tests + 14 smoke checks pass.
+
+### G.3 Cleanup
+
+The following files were deleted from the repo as part of
+the v1.1.0 release:
+
+- `REVIEW-FOR-FRONTIER-MODEL.md` — internal review notes
+  referencing a host product (PSP / ike OS). Not appropriate
+  for a public release.
+- `aip_audit.jsonl`, `aip_dids.json`, `aip_nullifiers.json`,
+  `aip_conversations.jsonl` — local runtime state. Already
+  excluded by `.gitignore`; the on-disk files were just
+  leftover from development.
+- `tools/extract-docx.mjs` and the `tools/` directory — a
+  one-off whitepaper extraction helper. The whitepaper is
+  now canonical; the utility is no longer needed.
+
+The `.gitignore` was already correct (it excludes the
+runtime state files) — no changes needed there.
+
+### G.4 Verification
+
+- `npm test` — **24/24** (8 envelope + 5 audit + 5
+  handshake + 6 attestation)
+- `npm run smoke` — **14/14** (brand-neutrality, tests,
+  public API surface, circuit artifacts)
+- `src/` brand-neutrality CI — clean (no
+  `ike` / `isaac` / `aipBindings` / `ikeos` / `psp` /
+  `process.env.PSP_` references)
+
+---
+
+*End of v1.1.0 release cycle log.*
