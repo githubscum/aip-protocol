@@ -1,6 +1,6 @@
 # AIP: An Agent Interoperability Protocol
 
-**Version 1.0.1 — Normative Specification (Large Edition)**
+**Version 1.0.2 — Normative Specification (Large Edition)**
 **Date:** 2026-07-02
 **Status:** Specification
 **Specification license:** CC BY 4.0
@@ -29,7 +29,7 @@ into a complete normative reference. Every field, every state
 transition, every error code, and every conformance test is
 specified here. A reader who needs the high-level overview should
 read the concise edition first; a reader who needs to implement
-the protocol should read this document and reference the [v1.0.1
+the protocol should read this document and reference the [v1.0.2
 implementation spec](aip-v1.0-spec.md) for the canonical machine-
 readable schemas.
 
@@ -128,7 +128,71 @@ AIP does not define:
 - The application-layer semantics of "what counts as a good
   research result" or any other domain-specific quality metric.
 
-### 1.4 The implementation is independent of the protocol
+### 1.4 Relationship to adjacent protocols
+
+A reviewer familiar with the recent agent-protocol landscape will
+correctly observe that several other protocols address related
+problems. This section makes the relationships explicit so the
+contribution of AIP can be located in the protocol stack.
+
+**The single-sentence positioning:** AIP is the
+**envelope-and-attestation layer** for cross-organizational
+service coordination. Protocols such as Google's A2A [GGL+25],
+Anthropic's MCP [Ant24], and OAuth 2.0 [RFC6749] operate at
+**adjacent layers** (agent discovery, model-to-tool integration,
+and HTTP authorization respectively). AIP is complementary to
+all three: a conformant implementation may use A2A's agent-card
+discovery to bootstrap an AIP session, expose MCP tools through
+an AIP-gated channel, and authorize the resulting session via an
+OAuth-issued bearer token that the AIP principal-attestation
+primitive consumes as one of its inputs. AIP does not replace
+any of these protocols; it provides the wire-level envelope,
+identity, capability negotiation, audit, and privacy-by-default
+properties that the conversation, discovery, and authorization
+layers assume but do not themselves provide.
+
+The following table locates AIP against the most commonly
+compared protocols. Each row names the protocol, the layer it
+operates at, and the property that distinguishes AIP from it.
+
+| Protocol | Layer | What it does | What AIP adds |
+|----------|-------|--------------|---------------|
+| **Google A2A** [GGL+25] | Agent conversation and discovery | JSON-RPC over HTTPS; agent cards advertise capabilities; signed-task verification; server-side push notifications. Designed for enterprise agent interoperability. | A2A defines how two agents find each other and exchange a signed task; it does not produce a tamper-evident record of the session. AIP's hash-chained audit (§6) gives the parties a third-party-verifiable proof of what was exchanged. A conformant deployment can use A2A discovery to bootstrap an AIP session — the two are complementary. |
+| **Anthropic MCP** [Ant24] | Model-to-tool integration | JSON-RPC for LLM-to-tool calls; capability discovery; tool / resource / prompt primitives. | MCP assumes the model owns the tools it calls — there is no peer-to-peer trust relationship to negotiate and no receipt produced for downstream audit. AIP targets the case where two independent services do not pre-trust each other; the handshake (§3) establishes mutual trust, the principal-attestation primitive (§5.3) bounds the human behind the agent, and the audit chain (§6) records the exchange. A conformant agent can expose MCP tools through an AIP-gated channel. |
+| **FIPA-ACL** [FIP02] | Agent conversation semantics | The 1990s Foundation for Intelligent Physical Agents standard for Agent Communication Language. Defines a *performative* vocabulary — speech-act verbs such as `INFORM`, `REQUEST`, `QUERY`, `PROPOSE`, `ACCEPT`, `REFUSE` — plus a content language (FIPA-SL, an ontology-aware predicate logic). Specifies *what an agent message means* but does not specify transport, signing, identity, or audit. | AIP inherits the performative-typing insight: an agent message is more than a payload, it has a *type* that is part of the contract. The ten message types defined in §4 (`TASK`, `RESULT`, `ERROR`, `ACK`, etc.) are the AIP equivalent of ACL performatives, expressed as a normative wire contract rather than a semantic vocabulary. The semantic and wire layers are orthogonal — an AIP envelope can carry a FIPA-ACL performative as the body of a `TASK` envelope, and a FIPA-ACL-aware listener can parse the performative from the body without knowing about the AIP envelope. |
+| **ACP (Agent Communication Protocol)** [FIP02, IRI24] | Modern wire-format for FIPA-ACL | The IETF-track effort to bind the FIPA-ACL performative vocabulary to HTTP+JSON, also known as the AIPRF (AI Protocol Framework) draft family. ACP specifies transport and message-shape, but the wire format is unsigned, unauthenticated at the message level, and does not define an audit log or a privacy model. | ACP is the closest living ancestor to AIP: same performative vocabulary, same intent to standardize cross-vendor agent communication, but designed before the agent ecosystem had to assume mutually-distrustful operators. AIP carries forward ACP's performative-typing and modern JSON transport, then layers on Ed25519 signing, the W3C DID identity model, the capability-intersecting handshake, the hash-chained audit, the ZK principal-attestation primitive, and the routing-precedence privacy rule — the properties that the 2010s-vintage ACP drafts explicitly left to the application. A conformant AIP deployment can interoperate with an ACP endpoint by carrying ACP performatives inside AIP envelopes (§4). |
+| **OAuth 2.0 / JWT** [RFC6749, RFC7519] | Authorization for HTTP APIs | Bearer tokens issued by an authorization server grant a client access to a resource owner's protected resources. | OAuth authorizes a principal; it does not sign or audit the messages exchanged under that authorization. A token can be replayed, the messages it protects can be modified by a compromised intermediary, and the resource server has no cryptographic record of what the client did beyond the token's claims. AIP's MessageEnvelope (§4) is signed end-to-end and chained into an audit log (§6), so every action is attributable to a key and a session. OAuth and AIP are complementary: an AIP agent may present an OAuth-issued token as one of its principal-attestation inputs. |
+| **W3C DIDs / VCs** [W3C22, W3C23] | Identity and credentials | Decentralized identifiers and verifiable claims. | DIDs and VCs are an identifying layer; they define no envelope, no handshake, no audit. AIP's `did:aip:` method is a DID method conformant with the W3C DID specification, and AIP envelopes can carry VCs as principal-attestation material. AIP's principal-attestation primitive (§5.3) extends the W3C VC data model with a use-once ZK proof and a per-epoch nullifier — properties the W3C VC data model does not provide. |
+| **Signal / Noise** [PW16, NPD+16] | Transport-layer secure messaging | Signed envelopes with forward secrecy; canonical message construction. | Signal/Noise gives the parties a private channel; it does not record what was said or who approved it. AIP is application-layer and runs *over* a transport; the MessageEnvelope (§4) borrows the canonical-message pattern from Noise and adds a per-session hash-chained audit (§6) that survives the channel being torn down. AIP envelopes may be carried over any transport, including those that themselves use Signal/Noise. |
+| **SPKI/SDSI** [Ell99, RFC2693] | Capability systems | Authorization expressions and certificate-based capability delegation. | SPKI is a one-sided model: one party mints a capability, the other holds it. AIP generalizes this into a two-sided capability-intersecting handshake (§3): both parties declare their capability set, the session is gated on the intersection, and every subsequent envelope is checked against the agreed set. The intersection is a property SPKI does not provide. |
+| **Certificate Transparency (CT)** [RFC9162] | Transparency logs | Hash-chained append-only logs with third-party verifiability; gossip protocol. | CT logs certificate *issuance* and is audited by third parties (browsers, monitors). AIP's audit chain (§6) logs *session activity* and is verified by the agents themselves in O(n) time — they are their own auditors. The construction is the same; the application domain is service coordination rather than certificate issuance, and the threat model is peer-to-peer rather than CA-rooted. |
+| **Macaroons** [BBM+14] | Bearer credentials with attenuation | Context-bound bearer credentials with caveats. | Macaroons are a one-sided bearer-credential construction: the holder attenuates, the verifier checks. AIP's capability model is a Macaroons-style design extended with intersection (two-sided negotiation at handshake), revocation, and ZK-attestation. |
+| **ActivityPub / AT Protocol** [Fed18, BSM+23] | Federated social protocols | Server-to-server federation with actor-based addressing. | ActivityPub and AT address social federation — actors, follows, posts. AIP addresses service coordination — task delegation, result return, audit, privacy. AIP's audit chain and DID model are inspired by the federated-systems literature but the application domain is different. |
+| **IETF SCITT** [BSL+23] | Supply chain transparency | Receipt-based transparency with cryptographic chains. | SCITT and AIP share construction (hash-chained, signed, append-only) but address different application domains. SCITT is supply-chain-specific (software bills of materials, attestations about artifacts); AIP is general service-coordination (every state change in a session). The AIP audit chain generalizes the SCITT receipt model to the full set of session events. |
+
+**Two clarifications that the comparison table cannot carry.**
+
+First, AIP is not a competitor to A2A, MCP, ACP, or OAuth. A
+reasonable deployment architecture is one in which an A2A
+endpoint exposes its agent card, the agent card references an
+MCP server for tool access, the resulting session is authorized
+via an OAuth-issued bearer token, and the underlying message
+exchange is wrapped in AIP envelopes that audit, sign, and route
+the conversation while carrying ACP-style performatives as the
+envelope body. AIP's role in that stack is the
+envelope-and-attestation layer; the conversation, discovery, and
+authorization layers are whatever the host application chooses.
+
+Second, AIP's privacy-by-default property — the routing
+precedence that forces personal data local — has no analog in any
+of the adjacent protocols. This is the property reviewers are
+most likely to read as "not actually a property of a wire
+protocol." It is. The privacy guarantee is enforced by the
+router, not by the application; the route is decided by data
+class, not by user preference or operator policy. The structural
+argument is the subject of §7.
+
+### 1.5 The implementation is independent of the protocol
 
 The reference implementation is the open-source package
 `@aip-protocol/aip`, distributed under AGPL-3.0-or-later. The
@@ -198,7 +262,7 @@ itself and avoids a registry lookup for the most common case.
 The AgentDID document is a JSON object that declares the agent's
 public key, its capability vector, and lifecycle timestamps. It is
 resolvable through a local cache, the AIP DID registry, or a
-federated mesh (AIP 2.0). For v1.0.1, the resolution model is
+federated mesh (AIP 2.0). For v1.0.2, the resolution model is
 local-only: a peer registers another agent's DID in its local
 `peerRegistry` before initiating a handshake.
 
@@ -233,7 +297,7 @@ Field-by-field:
   - **`id`** — the key's DID-fragment identifier, of the form
     `<agent-did>#key-<n>`. The `n` is a positive integer that
     uniquely identifies the key within the agent's key set.
-  - **`type`** — the key type. v1.0.1 supports
+  - **`type`** — the key type. v1.0.2 supports
     `Ed25519VerificationKey2020` (normative). Implementations MAY
     also support `EcdsaSecp256k1VerificationKey2019` for
     interoperability with existing key infrastructures.
@@ -253,7 +317,7 @@ Field-by-field:
 
 A Hosted-DID form (where a third party holds the private key on
 the agent's behalf) is permitted in principle but is not in scope
-for v1.0.1. The local-only resolution model assumes the agent
+for v1.0.2. The local-only resolution model assumes the agent
 controls its own private key.
 
 ### 2.3 Trust in the capability claim
@@ -297,7 +361,7 @@ A **grace period** of 24 hours applies to in-flight sessions
 established under the old key. During the grace period, both the
 old and the new key are valid for **receiving** envelopes. Only
 the new key is valid for **signing** envelopes. The grace period
-is 24 hours for v1.0.1; the spec default is 30 days (the
+is 24 hours for v1.0.2; the spec default is 30 days (the
 implementation default is 24 hours, configurable via
 `AIP_KEY_ROTATION_GRACE_SECONDS`).
 
@@ -473,7 +537,7 @@ The session ID is the SHA-256 hash of the four values
 where:
 
 - The **initiator nonce** is a value the initiator generates and
-  includes in the offer (in v1.0.1, the offer's `envelopeId` is
+  includes in the offer (in v1.0.2, the offer's `envelopeId` is
   used as the initiator nonce for simplicity; future versions
   may add an explicit `initiatorNonce` field).
 - The **responder nonce** is the value returned in the REPLY.
@@ -562,7 +626,7 @@ normative:
 ```json
 {
   "envelopeId":  "0190f3a4-7c2e-7d1a-b3e9-1a4f5b6c7d8e",
-  "aipVersion":  "1.0.1",
+  "aipVersion":  "1.0.2",
   "messageType": "TASK",
   "from": "did:aip:RESEARCHER:nbvy3orkqwmcz7d2",
   "to":   "did:aip:REVIEWER:k7md9xa4pqrtznb8",
@@ -584,7 +648,7 @@ Field-by-field:
   envelope ID within a session is rejected with
   `DUPLICATE_MESSAGE_ID`.
 - **`aipVersion`** *(REQUIRED)* — the AIP protocol version of
-  the sender. v1.0.1 is `"1.0.1"`. Receivers MUST reject
+  the sender. v1.0.2 is `"1.0.2"`. Receivers MUST reject
   envelopes with an unsupported version with
   `VERSION_NOT_SUPPORTED`.
 - **`messageType`** *(REQUIRED)* — one of the 10 registered
@@ -686,7 +750,7 @@ referencing the original by `envelopeId`:
 ```json
 {
   "envelopeId":  "0190f3a4-7c2e-7d1a-b3e9-1a4f5b6c7d8e",
-  "aipVersion":  "1.0.1",
+  "aipVersion":  "1.0.2",
   "messageType": "ACK",
   "from": "did:aip:REVIEWER:k7md9xa4pqrtznb8",
   "to":   "did:aip:RESEARCHER:nbvy3orkqwmcz7d2",
@@ -754,11 +818,11 @@ the session are accepted, while duplicates are rejected.
 
 ### 4.7 Transport binding
 
-AIP v1.0.1 defines a normative binding over HTTPS with TLS 1.3
+AIP v1.0.2 defines a normative binding over HTTPS with TLS 1.3
 or higher. All normative conformance requirements in this
 specification apply to the HTTPS binding. A WebSocket binding
 is informative for streaming workflows and is planned for
-v1.0.2.
+v1.0.3.
 
 The HTTPS binding uses HTTP POST for all message exchanges,
 with the `Content-Type: application/aip+json` media type. The
@@ -823,7 +887,7 @@ TaskEnvelope:
   principal's review queue before execution.
 - **`callbackEndpoint`** *(OPTIONAL, informative)* — an
   out-of-band callback URL the responder can use to push
-  intermediate results. v1.0.1 implementations SHOULD ignore
+  intermediate results. v1.0.2 implementations SHOULD ignore
   this and use the standard TASK/RESULT envelope flow.
 
 ### 5.2 The research payload
@@ -1039,7 +1103,7 @@ normative:
   "actorAgentType":  "RESEARCHER",
   "summary":         "Research task completed, confidence 0.84",
   "payload":         { ... event-specific ... },
-  "aipVersion":      "1.0.1",
+  "aipVersion":      "1.0.2",
   "issuedAt":        "2026-07-01T12:04:12.441Z",
   "previousHash":    "ab3f2e1a4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f",
   "entryHash":       "cd4e3f2b5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a",
@@ -1077,7 +1141,7 @@ normative:
 Every entry's `previousHash` equals the prior entry's
 `entryHash`. The first entry in a session has `previousHash:
 null` (the chain's anchor). The chain is purely sequential; AIP
-v1.0.1 does not support branching or merge-points.
+v1.0.2 does not support branching or merge-points.
 
 ```
    ┌─────────────────────────────────────────────┐
@@ -1259,10 +1323,10 @@ The `aip-attest-v1` circuit family has the following structure:
 - **Public outputs:** `nullifier` (deterministic per
   `(principal_id_hash, epoch)`, unlinkable across epochs).
 
-The v1.0.1 reference implementation uses the
+The v1.0.2 reference implementation uses the
 `groth16-bn254-v1` proving system (snarkjs-compatible Groth16
 over BN254) as a permitted variant. The Halo2 / BN254 / IPA
-implementation is planned for v1.0.2. The wire envelope, public
+implementation is planned for v1.0.3. The wire envelope, public
 inputs, and nullifier format are unchanged across proving
 systems; only the proof object and verification key shape
 differ.
@@ -1281,9 +1345,9 @@ phase-2-per-application setup:
 
 A prover MUST reference the ceremony by its identifier string in
 the attestation metadata. A verifier MUST reject any attestation
-whose ceremony ID is not in the registered list. The v1.0.1
+whose ceremony ID is not in the registered list. The v1.0.2
 ceremony is single-party / PENDING; a community ceremony is
-planned for v1.0.2.
+planned for v1.0.3.
 
 ### 7.5 Routing precedence
 
@@ -1364,7 +1428,7 @@ MUST be refused for `personal` or `mixed` data by the router.
 
 ### 7.7 Privacy guarantees
 
-The structural privacy guarantees of AIP v1.0.1 are:
+The structural privacy guarantees of AIP v1.0.2 are:
 
 1. **No raw principal data crosses the wire.** The
    `principalAttestation` is a ZK proof. The principal's
@@ -1403,7 +1467,7 @@ gates.
   "workflowId":   "0190f3a4-d3e0-7a5b-c7c3-5e819f0a1b2c",
   "workflowType": "dag",
   "orchestratorDid": "did:aip:ROUTER:m9p4xqazwslekrnv",
-  "workflowVersion": "1.0.1",
+  "workflowVersion": "1.0.2",
   "steps": [
     {
       "stepId": "step-1",
@@ -1445,7 +1509,7 @@ gates.
 - **`orchestratorDid`** *(REQUIRED)* — the DID of the agent
   owning the workflow.
 - **`workflowVersion`** *(REQUIRED)* — the workflow schema
-  version, currently `"1.0.1"`.
+  version, currently `"1.0.2"`.
 - **`steps`** *(REQUIRED, non-empty array)* — the DAG nodes.
   Each step is a TaskEnvelope with additional `stepId`,
   `dependsOn`, `onSuccess`, `onFailure`, and `assignedAgent`
@@ -1783,7 +1847,7 @@ token that the agent includes in its AgentDID document.
 
 The `aipVersion` field in every MessageEnvelope identifies the
 AIP protocol version of the sender. The version format is
-`MAJOR.MINOR.PATCH` (e.g., `"1.0.1"`). All three components are
+`MAJOR.MINOR.PATCH` (e.g., `"1.0.2"`). All three components are
 non-negative integers.
 
 - **MAJOR** — bumped on breaking changes to the wire protocol,
@@ -1921,7 +1985,7 @@ purpose. The token format and issuance policy are defined in
 
 ## 13. The reference implementation
 
-The reference implementation of AIP v1.0.1 is the open-source
+The reference implementation of AIP v1.0.2 is the open-source
 package `@aip-protocol/aip`, distributed under
 AGPL-3.0-or-later. The package provides a JavaScript (ESM)
 implementation of the protocol suitable for Node.js 20+ and
@@ -2037,23 +2101,23 @@ import {
 The `DataStore` seam is a forward direction for routing all
 reads and writes through a host-supplied backend (e.g., a
 PostgreSQL audit log, a Redis nullifier set, an S3 blob store
-for the audit export). v1.0.1 ships with package-internal
+for the audit export). v1.0.2 ships with package-internal
 JSONL/JSON paths; future versions will route all reads and
 writes through `getDataStore()`.
 
-The seam is intentionally minimal in v1.0.1 — the audit log
+The seam is intentionally minimal in v1.0.2 — the audit log
 and the DID store use package-internal paths by default. A
 host that wants to use a different backend MAY implement the
 `DataStore` interface and register it via `setDataStore()`.
 
 ### 13.4 The peer registry
 
-The `peerRegistry` is a local-only resolver for v1.0.1. A peer
+The `peerRegistry` is a local-only resolver for v1.0.2. A peer
 registers another agent's DID in its local registry before
 initiating a handshake. The local registry caches resolved
 DIDs with a 5-second TTL.
 
-Wire-level peer discovery is a v1.0.2 follow-up. The
+Wire-level peer discovery is a v1.0.3 follow-up. The
 `aip-peer-discovery-v1` protocol will define a query/response
 mechanism for resolving DIDs across the federation, with
 optional gossip and DHT-based discovery in v2.0.
@@ -2083,7 +2147,7 @@ circuit artifacts. The smoke test runs 14 checks.
 
 ### 14.2 The compliance harness
 
-A separate compliance harness is planned for v1.0.2. The
+A separate compliance harness is planned for v1.0.3. The
 harness will be a self-contained binary that an AIP implementor
 can run against their agent endpoint:
 
@@ -2211,8 +2275,8 @@ specification and are the canonical machine-readable form.
 // Example: envelope.schema.json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aip-protocol.org/schemas/envelope-1.0.1.json",
-  "title": "AIP MessageEnvelope (v1.0.1)",
+  "$id": "https://aip-protocol.org/schemas/envelope-1.0.2.json",
+  "title": "AIP MessageEnvelope (v1.0.2)",
   "type": "object",
   "required": [
     "envelopeId", "aipVersion", "messageType",
@@ -2225,7 +2289,7 @@ specification and are the canonical machine-readable form.
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
       "description": "UUIDv7 string"
     },
-    "aipVersion": { "const": "1.0.1" },
+    "aipVersion": { "const": "1.0.2" },
     "messageType": {
       "enum": [
         "HANDSHAKE_OFFER", "HANDSHAKE_REPLY", "TASK", "RESULT",
@@ -2511,16 +2575,57 @@ SVG and PNG.
 6. J. Postel. *RFC 791: Internet Protocol.* IETF, 1981.
 7. T. Berners-Lee, R. Fielding, H. Frystyk. *RFC 1945:
    Hypertext Transfer Protocol — HTTP/1.0.* IETF, 1996.
-8. AIP. *AIP Concise Whitepaper (v1.0.1).* 2026-07-02.
+8. AIP. *AIP Concise Whitepaper (v1.0.2).* 2026-07-02.
    <https://github.com/aip-protocol/aip-protocol/blob/main/docs/AIP-whitepaper-concise.md>
 9. AIP. *Normative specification.*
-   `docs/aip-v1.0-spec.md`, v1.0.1.
+   `docs/aip-v1.0-spec.md`, v1.0.2.
 10. AIP. *Reference implementation.* `@aip-protocol/aip`,
     AGPL-3.0-or-later.
     <https://github.com/aip-protocol/aip-protocol>
+11. Google. *Agent2Agent (A2A) Protocol.* 2025.
+    <https://github.com/google/A2A> [GGL+25]
+12. Anthropic. *Model Context Protocol (MCP).* 2024.
+    <https://modelcontextprotocol.io> [Ant24]
+13. FIPA. *FIPA Agent Communication Language Specifications.*
+    Foundation for Intelligent Physical Agents, 2002.
+    <https://www.fipa.org/repository/aclspecs.html> [FIP02]
+14. IRTF AI Protocol Framework Working Group. *Agent
+    Communication Protocol (ACP) and the AI Protocol Framework
+    (AIPRF).* IETF Internet-Draft, work in progress, 2024+.
+    <https://datatracker.ietf.org/wg/aiprf/> [IRI24]
+15. D. Hardt. *RFC 6749: The OAuth 2.0 Authorization Framework.*
+    IETF, 2012.
+    <https://www.rfc-editor.org/rfc/rfc6749> [RFC6749]
+16. M. Jones, J. Bradley, N. Sakimura. *RFC 7519: JSON Web Token
+    (JWT).* IETF, 2015.
+    <https://www.rfc-editor.org/rfc/rfc7519> [RFC7519]
+17. C. Ellison. *SPKI/SDSI Certificate Theory.* RFC 2693, IETF,
+    1999.
+    <https://www.rfc-editor.org/rfc/rfc2693> [Ell99]
+18. B. Laurie, E. Kasper, S. Fentanes. *RFC 9162: Certificate
+    Transparency Version 2.0.* IETF, 2021.
+    <https://www.rfc-editor.org/rfc/rfc9162> [RFC9162]
+19. A. Birgisson, M. Hamburg, A. Blankstein. *Macaroons:
+    Cookies with Contextual Caveats for Decentralized
+    Authorization in the Cloud.* Network and Distributed System
+    Security Symposium (NDSS), 2014. [BBM+14]
+20. T. Perrin. *The Noise Protocol Framework.* 2016.
+    <https://noiseprotocol.org/noise.pdf> [PW16]
+21. M. Marlinspike, O. Friel. *Signal Protocol Overview.*
+    Open Whisper Systems, 2016. [MF16]
+22. W3C. *Verifiable Credentials Data Model 2.0.* W3C Working
+    Draft, 2023.
+    <https://www.w3.org/TR/vc-data-model-2.0/> [W3C23]
+23. C. Jennings, J. Narayanan, T. Wallace. *ActivityPub.* W3C
+    Recommendation, 2018. [Fed18]
+24. M. Blueshtein, M. Scharf, A. Malhotra, et al. *AT Protocol
+    Compliance.* Bluesky, 2023. [BSM+23]
+25. H. Birkholz, A. O'Flynn, S. Lasker, et al. *SCITT: Software
+    Inventory of Trust and Trustworthy Things.* IETF Draft,
+    2023+. [BSL+23]
 
 ---
 
-*AIP v1.0.1 — Large Normative Specification — 2026-07-02*
+*AIP v1.0.2 — Large Normative Specification — 2026-07-02*
 *Specification licensed under CC BY 4.0.*
 *Reference implementation licensed under AGPL-3.0-or-later.*

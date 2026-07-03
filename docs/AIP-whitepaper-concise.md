@@ -1,6 +1,6 @@
 # AIP: An Agent Interoperability Protocol
 
-**Version 1.0.1 — 2026-07-02**
+**Version 1.0.2 — 2026-07-02**
 **Status:** Specification
 
 ## Abstract
@@ -51,6 +51,72 @@ human principal retains absolute veto authority over any consequential
 action. AIP does not target simple synchronous API calls, stateless
 function invocations, or single-turn LLM completions. Those use cases
 are well-served by existing protocols.
+
+### 1.1 Relationship to adjacent protocols
+
+AIP is the envelope-and-attestation layer; A2A, MCP, ACP, and OAuth
+are adjacent layers (agent discovery, model-to-tool integration,
+agent conversation semantics, and HTTP authorization respectively).
+The two are complementary, not competing — a reasonable deployment
+uses A2A discovery to bootstrap an AIP session, exposes MCP tools
+through an AIP-gated channel, carries ACP-style performatives as
+the envelope body, and authorizes the result via an OAuth-issued
+bearer token. AIP's distinguishing property is *privacy by default*
+— the structural rule that personal data is forced local with no
+override — which has no analog in the adjacent protocols below.
+
+| Protocol / work          | What it is                              | Why it's not enough on its own                                  |
+|--------------------------|-----------------------------------------|-----------------------------------------------------------------|
+| Google A2A               | Agent-to-agent task cards & discovery   | No tamper-evident audit; a session leaves no proof of what was exchanged |
+| Anthropic MCP            | Model calling local tools over JSON-RPC | The model owns the tools — there is no peer-to-peer trust or receipt |
+| FIPA-ACL                 | 1990s academic standard for agent message *meaning* (performative verbs like INFORM, REQUEST, REFUSE) | Defines what a message *means*; defines nothing about transport, signing, identity, or audit |
+| ACP (Agent Communication Protocol) | IETF-track modern binding of FIPA-ACL to HTTP+JSON | The closest living ancestor to AIP — but its envelopes are unsigned, unauthenticated, and produce no audit trail |
+| OAuth 2.0 / JWT          | Bearer-token authorization for HTTP APIs | Tokens authorize a principal; the messages themselves are not signed or auditable |
+| W3C DIDs / VCs           | Decentralized identifiers & verifiable credentials | Identifying layer only; defines no envelope, no handshake, no audit |
+| Signal / Noise pattern   | Authenticated key agreement for messaging | Gives you a private channel; says nothing about what was said or who approved it |
+| SPKI / Macaroons         | Capability-based authorization tokens   | One party mints; the other holds — no two-sided negotiation or per-enforcement |
+| Certificate Transparency | Hash-chained logs of TLS certificates    | Logs cert issuance, not session activity; the agents are not their own auditors |
+
+**On ACP specifically.** ACP is the closest living ancestor to AIP,
+and the honest way to describe the relationship is *carry-over plus
+everything else*. Both AIP and ACP start from the same observation
+that an agent message is not just a payload — it has a *type* (a
+performative in the FIPA tradition, a `messageType` in AIP) that the
+other side is expected to handle. The `TASK`, `RESULT`, `ERROR`, and
+`ACK` types defined in §4 of this paper are the AIP equivalent of the
+ACL performatives ACP inherited, expressed as a wire contract rather
+than a vocabulary.
+
+What ACP did not do is everything around the performative. ACP's
+envelopes are unsigned: the message arrives as a JSON object with no
+proof of who sent it, no proof of what it was when it was sent, and
+no record that lets either side prove later what was exchanged. ACP
+leaves identity, signing, handshaking, capability negotiation,
+auditing, and privacy to whatever the application chooses to layer on
+top. In a world where the two agents are run by the same team on the
+same network, that is a reasonable design choice. In a world where
+two independent services — possibly run by competitors, possibly
+operating across regulatory boundaries — need to coordinate, the
+"leave it to the application" choice becomes a permanent security gap.
+
+AIP closes that gap by putting into the wire what ACP leaves to the
+application. Every AIP envelope is signed (Ed25519 over canonical
+JSON, §4). Every session begins with a two-message handshake that
+intersects the two agents' capabilities (§3). Every state change
+produces a signed, hash-chained audit entry (§6). Every principal
+attestation is a use-once zero-knowledge proof over a nullifier that
+cannot be linked across epochs (§7.1). Every personal-data dispatch
+is forced local by structural routing precedence, with no override
+(§7.2). The performative vocabulary ACP started with is preserved —
+AIP envelopes can carry ACP performatives in their `body` field —
+but the conversation now runs over a verifiable, auditable, private
+channel rather than an unverified JSON request.
+
+AIP is not a new cryptographic construction (the primitives are
+audited standards); not a consensus or distributed-systems protocol;
+not a cryptocurrency or blockchain paper; and not a new agent
+framework. It is a normative wire specification with a reference
+implementation.
 
 ---
 
@@ -180,7 +246,7 @@ wire contract; nothing else is.
 ```json
 {
   "envelopeId":  "0190f3a4-7c2e-7d1a-b3e9-1a4f5b6c7d8e",
-  "aipVersion":  "1.0.1",
+  "aipVersion":  "1.0.2",
   "messageType": "TASK",
   "from": "did:aip:RESEARCHER:nbvy3orkqwmcz7d2",
   "to":   "did:aip:REVIEWER:k7md9xa4pqrtznb8",
@@ -313,7 +379,7 @@ tampering detectable.
   "actorAgentType": "RESEARCHER",
   "summary":   "Research task completed, confidence 0.84",
   "payload":   { ... event-specific ... },
-  "aipVersion": "1.0.1",
+  "aipVersion": "1.0.2",
   "issuedAt":   "2026-07-01T12:04:12.441Z",
   "previousHash": "ab3f2e1a4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f",
   "entryHash":    "cd4e3f2b5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a",
@@ -608,9 +674,9 @@ way that is verifiable, auditable, and private by default.
    Version 1.3.* IETF, 2018.
 5. S. Bradner. *RFC 2119: Key words for use in RFCs to Indicate
    Requirement Levels.* IETF, 1997.
-6. AIP. *Full normative specification.* `docs/aip-v1.0-spec.md`, v1.0.1.
+6. AIP. *Full normative specification.* `docs/aip-v1.0-spec.md`, v1.0.2.
 7. AIP. *Reference implementation.* `@aip-protocol/aip`, AGPL-3.0-or-later.
 
 ---
 
-*AIP v1.0.1 — Specification — 2026-07-02*
+*AIP v1.0.2 — Specification — 2026-07-02*

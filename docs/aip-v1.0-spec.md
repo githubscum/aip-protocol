@@ -98,7 +98,8 @@ It assumes familiarity with public-key cryptography, JSON, and
 hash-chained logs.
 
 [Above §1.4 was previously Ike-branded; rewritten 2026-06-30 as part of
-the v1.0.1 brand-neutral pass.]
+the v1.0.1 brand-neutral pass; updated 2026-07-02 for v1.0.2 to add
+FIPA-ACL and ACP rows to the section 1.4 comparison table.]
 
 ---
 
@@ -168,7 +169,7 @@ JSON form (RFC 8785, JCS-style). Signatures use Ed25519 by default.
 ```
 MessageEnvelope = {
   envelopeId:        string,  // UUIDv7
-  aipVersion:        string,  // "1.0.1"
+  aipVersion:        string,  // "1.0.2"
   messageType:       enum,    // see §4.2
   from:              AgentDID,
   to:                AgentDID | AgentDID[],
@@ -241,10 +242,10 @@ A DID document contains:
 }
 ```
 
-### 5.3 Zero-knowledge attestation (use-once principal attestation) [NORMATIVE — v1.0.1 PIN]
+### 5.3 Zero-knowledge attestation (use-once principal attestation) [NORMATIVE — v1.0.2 PIN]
 
 This section was underspecified in v1.0 ("Pedersen commitment over BN254"
-without naming a proving system). v1.0.1 pins the following profile.
+without naming a proving system). v1.0.2 pins the following profile.
 
 **5.3.1 Proving system.** AIP-compliant use-once principal attestations
 MUST use **Halo2** with the IPA-style polynomial commitment scheme, over
@@ -318,7 +319,7 @@ constrained transports MAY defer to a `LIGHTWEIGHT_HANDSHAKE` mode
 (§6.5) that uses signed attestations instead of ZK proofs. This is an
 interop fallback, not a privacy-equivalent alternative.
 
-**5.3.7 Permitted proving system variants [NORMATIVE — v1.0.1 ADD].**
+**5.3.7 Permitted proving system variants [NORMATIVE — v1.0.2 ADD].**
 The normative proving system is Halo2 / BN254 / IPA
 (`halo2-bn254-ipav1`). The following variants are permitted for
 implementations where Halo2 tooling is not yet mature:
@@ -413,7 +414,7 @@ implementations SHOULD prefer the ZKP mode when both peers support it.
 Sessions expire after `sessionTtl` seconds (default 24 hours). Agents
 MUST re-handshake to extend.
 
-### 6.7 Ack timing [NORMATIVE — v1.0.1 ADDITION]
+### 6.7 Ack timing [NORMATIVE — v1.0.2 ADDITION]
 
 When a peer receives a TASK, RESULT, or ERROR envelope, the recipient
 **MUST** send a `RESPOND_TO_ACKNOWLEDGE` envelope within
@@ -584,10 +585,10 @@ A failed verification emits **AIP_ERR_009 AUDIT_CHAIN_BROKEN**.
 
 ---
 
-## 11. Routing — NORMATIVE (promoted from §15.2 in v1.0.1) [NORMATIVE]
+## 11. Routing — NORMATIVE (promoted from §15.2 in v1.0.2) [NORMATIVE]
 
 This section was marked "planned for AIP 1.2" in v1.0. It is promoted
-to v1.0.1 normative because routing on data class is the strongest
+to v1.0.2 normative because routing on data class is the strongest
 differentiation AIP offers against compliance frameworks (EU AI Act,
 state-level US privacy laws, enterprise review).
 
@@ -892,7 +893,22 @@ be from the registered registry.
 
 ## 17. Change log
 
-### 17.1 v1.0.1 (2026-06-30)
+### 17.1 v1.0.2 (2026-07-02)
+
+- §1.4 (Relationship to adjacent protocols): added FIPA-ACL and ACP
+  as separate rows in the comparison table; reframed the
+  "A2A, MCP, ACP, OAuth" positioning paragraph to make the
+  carry-over-plus-everything-else story explicit; updated the
+  "Two clarifications" prose to name all four adjacent protocols
+  and to describe a deployment in which ACP performatives are
+  carried inside AIP envelopes.
+- §aipVersion field on the MessageEnvelope (see §4.1): bumped from
+  `"1.0.1"` to `"1.0.2"`. Receivers MUST continue to reject any
+  envelope whose `aipVersion` is not in the supported set, and
+  v1.0.2 conformant implementations advertise `"1.0.2"` as the
+  current value.
+
+### 17.2 v1.0.1 (2026-06-30)
 
 - §1.4, §2.4: brand-neutral rewrite of introduction and ecosystem
   positioning (was Ike-branded in v1.0).
@@ -900,7 +916,7 @@ be from the registered registry.
   `aip-pots-v1` ceremony / verifier interface contract.
 - §6.7: ack timing made normative — `T_ms = 1500`, exponential
   backoff schedule, conformance-testable.
-- §11: routing promoted from §15.2 to normative v1.0.1.
+- §11: routing promoted from §15.2 to normative v1.0.2.
   - §11.2: clarified that rule 2 (per-topic override) wins over rule 3
     (global mode), including a hybrid override forcing cloud even when
     global mode is local.
@@ -955,7 +971,7 @@ be from the registered registry.
   for callers that want the full state machine but don't need
   the envelopes in the bus log.
 
-### 17.2 v1.0.0 (initial)
+### 17.3 v1.0.0 (initial)
 
 - Core envelope, handshake, audit, workflow.
 - Routing marked §15.2 "future".

@@ -180,7 +180,7 @@ class NumberedCanvas(canvas.Canvas):
         page_num = self._pageNumber
         self.drawString(
             LEFT_MARGIN, 0.5 * inch,
-            "AIP v1.0.1"
+            "AIP v1.0.2"
         )
         self.drawCentredString(
             PAGE_WIDTH / 2.0, 0.5 * inch,
@@ -344,6 +344,17 @@ def render_block(md_lines):
             yield Spacer(1, 4)
             continue
 
+        # Markdown table — header row, separator row, then data rows.
+        # Format: | col1 | col2 | col3 |
+        #         | --- | --- | --- |
+        #         | a | b | c |
+        if line.lstrip().startswith("|") and "|" in line[1:]:
+            tbl = parse_md_table(md_lines, i)
+            if tbl is not None:
+                i = tbl["end"]
+                yield tbl["flowable"]
+                continue
+
         # Plain paragraph — collect contiguous non-blank, non-list,
         # non-heading, non-fence lines
         para = [line]
@@ -366,6 +377,148 @@ def _preserve_spaces(text):
     text = text.replace("  ", "&nbsp;&nbsp;")
     text = text.replace("\n", "<br/>")
     return text
+
+
+def _split_md_row(line):
+    """Split a markdown table row like '| a | b | c |' into ['a','b','c'],
+    trimming whitespace and stripping optional leading/trailing pipes."""
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    return [c.strip() for c in s.split("|")]
+
+
+def _is_md_separator(line):
+    """A separator row is | --- | :---: | ---: | etc."""
+    cells = _split_md_row(line)
+    if not cells:
+        return False
+    for c in cells:
+        if not re.match(r"^:?-{3,}:?$", c.strip()):
+            return False
+    return True
+
+
+def parse_md_table(md_lines, start):
+    """Parse a markdown table starting at md_lines[start].
+
+    Returns a dict {"flowable": Table, "end": <next line index>} on
+    success, or None if the lines don't form a valid table.
+    """
+    n = len(md_lines)
+
+    # Need at least: header, separator, one data row
+    if start + 2 >= n:
+        return None
+    header_line = md_lines[start]
+    sep_line = md_lines[start + 1]
+    if "|" not in header_line or not _is_md_separator(sep_line):
+        return None
+
+    header = _split_md_row(header_line)
+    ncols = len(header)
+    if ncols < 2:
+        return None
+
+    # Collect data rows
+    rows = [header]
+    j = start + 2
+    while j < n:
+        line = md_lines[j].rstrip()
+        if not line.strip():
+            break
+        if not line.lstrip().startswith("|"):
+            break
+        if _is_md_separator(line):
+            break
+        cells = _split_md_row(line)
+        # Pad / trim to header length so malformed rows don't break layout
+        if len(cells) < ncols:
+            cells = cells + [""] * (ncols - len(cells))
+        elif len(cells) > ncols:
+            cells = cells[:ncols]
+        rows.append(cells)
+        j += 1
+
+    # Build a paragraph for each cell so inline markdown (bold, code)
+    # renders correctly. Body style for data, slightly emphasized for header.
+    header_style = ParagraphStyle(
+        "TblHdr",
+        parent=body,
+        fontName="Helvetica-Bold",
+        fontSize=9.5,
+        leading=12,
+        spaceAfter=0,
+        textColor=colors.HexColor("#ffffff"),
+    )
+    cell_style = ParagraphStyle(
+        "TblCell",
+        parent=body,
+        fontSize=9,
+        leading=11.5,
+        spaceAfter=0,
+        alignment=TA_LEFT,
+    )
+
+    table_data = []
+    for r_idx, row in enumerate(rows):
+        style = header_style if r_idx == 0 else cell_style
+        table_data.append([md_inline_to_rl(c) for c in row])
+        # Replace each cell text with a Paragraph in the chosen style
+        for c_idx, txt in enumerate(table_data[-1]):
+            table_data[-1][c_idx] = Paragraph(txt, style)
+
+    # Column widths: first col narrower (the protocol name), rest split.
+    # Total width is BODY_WIDTH (~6.5"). First col 1.7", remainder split.
+    first_w = 1.7 * inch
+    rest_total = BODY_WIDTH - first_w
+    rest_w = rest_total / max(1, ncols - 1)
+    col_widths = [first_w] + [rest_w] * (ncols - 1)
+
+    tbl = Table(
+        table_data,
+        colWidths=col_widths,
+        repeatRows=1,  # repeat header if table breaks across pages
+    )
+    style_cmds = [
+        # Header row: dark fill, white text
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2a2a2a")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#ffffff")),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, 0), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 7),
+        ("TOPPADDING", (0, 1), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 1), (-1, -1), 5),
+    ]
+    # Subtle banding on data rows for readability
+    for r in range(1, len(table_data)):
+        if r % 2 == 0:
+            style_cmds.append(
+                ("BACKGROUND", (0, r), (-1, r), colors.HexColor("#f6f6f6"))
+            )
+    # Outer border + horizontal rules between rows
+    style_cmds.append(("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#888888")))
+    style_cmds.append(
+        ("LINEBELOW", (0, 0), (-1, 0), 0.75, colors.HexColor("#2a2a2a"))
+    )
+    for r in range(1, len(table_data)):
+        style_cmds.append(
+            ("LINEBELOW", (0, r), (-1, r), 0.25, colors.HexColor("#cccccc"))
+        )
+    tbl.setStyle(TableStyle(style_cmds))
+
+    # Wrap in a KeepTogether-friendly flowable: the table itself plus
+    # a small trailing spacer.
+    from reportlab.platypus import KeepTogether
+    flowable = KeepTogether([tbl, Spacer(1, 6)])
+
+    return {"flowable": flowable, "end": j}
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -403,7 +556,7 @@ def build():
 
     body_lines = md_lines[body_start:]
 
-    # Strip the trailing "References" / "AIP v1.0.1 — Specification ..."
+    # Strip the trailing "References" / "AIP v1.0.2 — Specification ..."
     # line and any other H1s that snuck in, plus the table-of-contents
     # block. The concise doc has a `## References` and a final asterisk
     # line; both should render as part of the body.
@@ -448,7 +601,7 @@ def build_cover_page(title, abstract):
 
     # Subtitle: version line
     flow.append(Paragraph(
-        "<b>Version 1.0.1</b> — 2026-07-02 — Concise Specification",
+        "<b>Version 1.0.2</b> — 2026-07-02 — Concise Specification",
         styles["Heading3"]))
     flow.append(Spacer(1, 0.15 * inch))
 
