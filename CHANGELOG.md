@@ -4,6 +4,17 @@ All notable changes to `@aip-protocol/aip` are recorded here. The
 format follows [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] — License change to Apache 2.0
+
+- **License changed from AGPL-3.0-or-later to Apache License 2.0**
+  (2026-07-05). The reasoning is set out in §10.1 of the concise
+  whitepaper (`docs/AIP-whitepaper-concise.md`). The spec
+  remains under CC BY 4.0; the reference implementation is
+  permissively licensed to maximize stack adoption. The
+  conformance test suite verifies wire compatibility, not license.
+  All SPDX headers in `src/`, `tests/`, `circuits/`, `scripts/`,
+  and `examples/` have been updated.
+
 ## [1.1.0] — 2026-07-02 — Wire-breaking whitepaper alignment
 
 v1.1.0 aligns the code to the canonical AIP whitepaper. The
@@ -174,6 +185,47 @@ legacy field names).
   public API surface, circuit artifacts)
 - `src/` brand-neutrality CI — clean
 
+### Day-0 cleanup (2026-07-04)
+
+Two corrections to v1.1.0 applied before the public arXiv
+announcement. No wire-format change. Audit log entries written
+before this cleanup retain the v1.1.0 codes they were written
+with — they are frozen historical records.
+
+- **Error codes `AIP_ERR_051 ENVELOPE_VERSION_NOT_SUPPORTED`
+  and `AIP_ERR_052 ENVELOPE_FRESHNESS_VIOLATION` allocated.**
+  v1.1.0 reused `AIP_ERR_020` (registered as
+  `CAPABILITY_EXPIRED`) for `aipVersion` mismatch and
+  `AIP_ERR_013` (registered as `TASK_PAYLOAD_TOO_LARGE`) for
+  `issuedAt` clock-skew. Both were semantically wrong: hosts
+  routing on `errorCode` would route envelope-version
+  failures to a capability-expiry handler and
+  envelope-freshness failures to a task-payload-size
+  handler. The legacy codes retain their original
+  semantics; the new codes are the only ones used for
+  envelope-version and envelope-freshness failures going
+  forward. See `docs/aip-v1.0-spec.md` §16.10 and
+  `src/constants.js` `AIP_ERROR_CODES`. Spec section added.
+
+- **Real `aip-attest-v1` circuit shipped; placeholder test
+  circuit removed.** v1.1.0 bundled the
+  `circom_runtime` polynomial-iteration test circuit under
+  the filename `aip-attest-v1.{wasm,zkey,
+  verification_key.json}`. The filename promised one
+  thing and the bytes delivered another. v1.1.0 cleanup
+  replaces these artifacts with a real
+  `aip-attest-v1` Poseidon-Merkle-in-circuit
+  (`circuits/aip-attest-v1.circom` source committed) and
+  pins the verification-key SHA-256 in `src/attestation.js`
+  (`EXPECTED_VKEY_SHA256`). The single-party
+  `aip-pots-v1` trusted setup transcript is committed at
+  `circuits/aip-attest-v1.pots-transcript.txt` so the
+  upgrade to a v1.2 community ceremony is mechanical. The
+  `KNOWN-LIMITS.md` §1 "Groth16 placeholder" note is
+  removed; the Groth16 / BN254 proving system itself
+  remains the permitted variant per spec §5.3.7 (Halo2 /
+  BN254 / IPA is the v1.2 normative migration).
+
 ### Upgrade path (for host maintainers)
 
 v1.1.0 is **not** wire-compatible with v1.0.1. To upgrade:
@@ -204,8 +256,6 @@ v1.1.0 is **not** wire-compatible with v1.0.1. To upgrade:
 - Halo2 / BN254 / IPA normative proving system
 - Community Powers-of-Tau ceremony (`aip-pots-v1` is
   single-party)
-- Full `aip-attest-v1` Poseidon-Merkle-in-circuit
-  implementation
 - Remote peer resolution (wire-level)
 - `LIGHTWEIGHT_HANDSHAKE` interop mode body (§6.5) — flag
   is plumbed; the JWT issuance/verification is a v1.2

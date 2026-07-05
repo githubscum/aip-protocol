@@ -1,0 +1,19 @@
+{
+  "name": "@aip-protocol/shopping-list-example",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Everyday companion to examples/openclaw — AIP audit log for a single OpenClaw instance watching chat for shopping items.",
+  "type": "module",
+  "main": "src/bridge.js",
+  "scripts": {
+    "test": "node --test tests/",
+    "demo": "node src/bridge.js --demo"
+  },
+  "dependencies": {
+    "@aip-protocol/aip": "file:../.."
+  },
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

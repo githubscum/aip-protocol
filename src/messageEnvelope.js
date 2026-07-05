@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 AIP Protocol contributors
 
 /**
@@ -254,7 +254,7 @@ export function verifyMessageEnvelope(envelope, fromAgentType) {
     return { valid: false, reason: 'Envelope missing or malformed', errorCode: 'AIP_ERR_006' };
   }
   if (envelope.aipVersion !== AIP_VERSION) {
-    return { valid: false, reason: `Unsupported AIP version: ${envelope.aipVersion}`, errorCode: 'AIP_ERR_020' };
+    return { valid: false, reason: `Unsupported AIP version: ${envelope.aipVersion}`, errorCode: 'AIP_ERR_051' };
   }
 
   // issuedAt bounds (§4.4)
@@ -264,10 +264,10 @@ export function verifyMessageEnvelope(envelope, fromAgentType) {
   }
   const now = Date.now();
   if (now - ts > REJECT_PAST_MS) {
-    return { valid: false, reason: 'issuedAt too far in the past', errorCode: 'AIP_ERR_013' };
+    return { valid: false, reason: 'issuedAt too far in the past', errorCode: 'AIP_ERR_052' };
   }
   if (ts - now > REJECT_FUTURE_MS) {
-    return { valid: false, reason: 'issuedAt too far in the future', errorCode: 'AIP_ERR_013' };
+    return { valid: false, reason: 'issuedAt too far in the future', errorCode: 'AIP_ERR_052' };
   }
 
   // expiresAt enforcement (added v1.1.0; not in v1.0.1)

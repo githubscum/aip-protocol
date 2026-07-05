@@ -1,0 +1,34 @@
+{
+  "did": "did:aip:SHOPPING:EXAMPLE00000000000000000000000000",
+  "name": "ShoppingListBot",
+  "version": "1.0.0",
+  "description": "Watches a chat channel for shopping-related messages and adds items to a categorized list. Produces a signed, hash-chained audit log of every action.",
+  "skills": [
+    {
+      "name": "shopping.observe",
+      "description": "Watch a chat channel for shopping-related messages and add items to a list.",
+      "tags": ["shopping", "list", "grocery", "household"],
+      "input": {
+        "channel": "string",
+        "messages": "array"
+      },
+      "output": {
+        "listId": "string",
+        "entriesWritten": "number"
+      }
+    },
+    {
+      "name": "shopping.audit",
+      "description": "Return the signed, hash-chained audit log for a list.",
+      "tags": ["audit", "receipts", "verify"],
+      "input": {
+        "listId": "string"
+      },
+      "output": {
+        "sessionId": "string",
+        "entryCount": "number",
+        "chainValid": "boolean"
+      }
+    }
+  ]
+}

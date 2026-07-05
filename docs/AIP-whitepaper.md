@@ -4,7 +4,7 @@
 **Date:** 2026-07-02
 **Status:** Specification
 **Specification license:** CC BY 4.0
-**Reference implementation license:** AGPL-3.0-or-later
+**Reference implementation license:** Apache License 2.0 (v1.0.2 was AGPL-3.0-or-later; changed at the v1.1.0 reframe — see the concise whitepaper §10.1 for the full reasoning)
 
 ---
 
@@ -20,7 +20,7 @@ default. The cryptographic primitives are Ed25519 signatures,
 SHA-256 hashes, and (optionally) a Halo2 zero-knowledge proof over
 the BN254 scalar field. AIP is openly documented. The
 specification is published under CC BY 4.0; the reference
-implementation is published under AGPL-3.0-or-later; the protocol
+implementation is published under Apache License 2.0; the protocol
 is implementable in full conformance by any developer with no
 royalty, attribution, or trademark encumbrance.
 
@@ -195,7 +195,7 @@ argument is the subject of §7.
 ### 1.5 The implementation is independent of the protocol
 
 The reference implementation is the open-source package
-`@aip-protocol/aip`, distributed under AGPL-3.0-or-later. The
+`@aip-protocol/aip`, distributed under Apache License 2.0. The
 package is implementation-neutral at the contract level: it
 refuses to construct a DID, sign an envelope, or write an audit
 entry until the host application supplies a
@@ -1936,22 +1936,36 @@ the attribution requirement.
 ### 12.2 Reference implementation license
 
 The reference implementation `@aip-protocol/aip` is published
-under the GNU Affero General Public License v3.0 or later
-(AGPL-3.0-or-later). The AGPL is an open-source license that
-requires:
+under the Apache License 2.0. (v1.0.2 was published under
+AGPL-3.0-or-later; the license was changed to Apache 2.0 in
+the v1.1.0 reframe. The reasoning is set out in full in §10.1
+of the concise whitepaper at
+`docs/AIP-whitepaper-concise.md`.) Apache 2.0 is a permissive
+license:
 
-- Source code of the implementation, including any
-  modifications, MUST be made available to users of the
-  network-accessible service.
-- Modifications MUST be released under the same license.
-- The original copyright and license notice MUST be preserved.
+- The implementation may be used for any purpose, including
+  building proprietary products, including commercial use,
+  including modification, including deployment as a hosted
+  service.
+- Modified versions may be distributed under any license,
+  including proprietary, including commercial, including
+  closed-source — Apache 2.0 grants that right.
+- Redistributions must include the original copyright and
+  license notice, and state that modifications were made.
+- An explicit patent grant from each contributor protects
+  downstream users from patent claims by the contributors.
 
-The AGPL is appropriate for a protocol implementation because
-it ensures that the implementation remains open even when
-deployed as a network-accessible service. Commercial entities
-MAY use the reference implementation in their products under
-the AGPL, with the corresponding obligation to publish their
-modifications.
+Apache 2.0 is the standard permissive license for
+production-grade open-source software. The reference
+implementation is released under it because the project wants
+adoption to be as frictionless as possible for downstream
+teams — including teams whose legal departments will not
+approve copyleft dependencies. The spec itself is published
+under CC BY 4.0 and is the part being protected; the
+implementation is downstream of the spec, and other
+implementations are free to make their own licensing choice.
+The conformance test suite verifies wire compatibility, not
+license.
 
 ### 12.3 No trademark claim
 
@@ -1987,7 +2001,7 @@ purpose. The token format and issuance policy are defined in
 
 The reference implementation of AIP v1.0.2 is the open-source
 package `@aip-protocol/aip`, distributed under
-AGPL-3.0-or-later. The package provides a JavaScript (ESM)
+Apache License 2.0. The package provides a JavaScript (ESM)
 implementation of the protocol suitable for Node.js 20+ and
 modern browsers.
 
@@ -2248,7 +2262,7 @@ their actions. The core invariants are:
 The full normative specification of every field, every
 transition, every error code, and every conformance test is
 defined in this document. The reference implementation
-`@aip-protocol/aip` is published under AGPL-3.0-or-later and
+`@aip-protocol/aip` is published under Apache License 2.0 and
 implements the Full conformance level today. Any developer
 can build an AIP-conformant agent. Any two AIP-conformant
 agents can interoperate regardless of their underlying model,
@@ -2580,7 +2594,7 @@ SVG and PNG.
 9. AIP. *Normative specification.*
    `docs/aip-v1.0-spec.md`, v1.0.2.
 10. AIP. *Reference implementation.* `@aip-protocol/aip`,
-    AGPL-3.0-or-later.
+    Apache License 2.0.
     <https://github.com/aip-protocol/aip-protocol>
 11. Google. *Agent2Agent (A2A) Protocol.* 2025.
     <https://github.com/google/A2A> [GGL+25]
@@ -2627,5 +2641,6 @@ SVG and PNG.
 ---
 
 *AIP v1.0.2 — Large Normative Specification — 2026-07-02*
+*Note: the implementation license was changed from AGPL-3.0-or-later to Apache License 2.0 in the v1.1.0 reframe (2026-07-05). See the concise whitepaper §10.1 for the reasoning. The spec itself remains under CC BY 4.0.*
 *Specification licensed under CC BY 4.0.*
-*Reference implementation licensed under AGPL-3.0-or-later.*
+*Reference implementation licensed under Apache License 2.0.*

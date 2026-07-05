@@ -3,14 +3,14 @@
   "version": "1.1.0",
   "description": "Agent Interoperability Protocol — open-source cognitive workflow primitives (DID, Ed25519 signing, ZK attestation, hash-chained audit log, OPAL cycle)",
   "type": "module",
-  "license": "AGPL-3.0-or-later",
+  "license": "Apache-2.0",
   "main": "./src/index.js",
   "exports": {
-    ".":              "./src/index.js",
-    "./constants":    "./src/constants.js",
-    "./agentDid":     "./src/agentDid.js",
-    "./didProvider":  "./src/didProvider.js",
-    "./auditLog":     "./src/auditLog.js",
+    ".": "./src/index.js",
+    "./constants": "./src/constants.js",
+    "./agentDid": "./src/agentDid.js",
+    "./didProvider": "./src/didProvider.js",
+    "./auditLog": "./src/auditLog.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -23,7 +23,8 @@
   ],
   "scripts": {
     "test": "node --test --test-force-exit tests/*.test.js",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "rebuild-circuit": "node scripts/rebuild-circuit.mjs"
   },
   "dependencies": {
     "circomlibjs": "^0.1.7",
@@ -48,5 +49,8 @@
     "protocol",
     "agent",
     "brand-neutral"
-  ]
+  ],
+  "devDependencies": {
+    "circomlib": "^2.0.5"
+  }
 }

@@ -1,0 +1,10 @@
+[
+  { "id": "m1", "channel": "family-kitchen", "sender": "alice",   "text": "we need milk",                          "sentAt": "2026-07-05T08:14:00Z" },
+  { "id": "m2", "channel": "family-kitchen", "sender": "bob",     "text": "add eggs to the list",                  "sentAt": "2026-07-05T08:15:00Z" },
+  { "id": "m3", "channel": "family-kitchen", "sender": "alice",   "text": "and grab a loaf of bread",              "sentAt": "2026-07-05T08:16:00Z" },
+  { "id": "m4", "channel": "family-kitchen", "sender": "carol",   "text": "we don't need milk we have some",       "sentAt": "2026-07-05T08:20:00Z" },
+  { "id": "m5", "channel": "family-kitchen", "sender": "bob",     "text": "eggs again, low on eggs",               "sentAt": "2026-07-05T08:25:00Z" },
+  { "id": "m6", "channel": "family-kitchen", "sender": "alice",   "text": "pick up some kale if you're there",     "sentAt": "2026-07-05T08:30:00Z" },
+  { "id": "m7", "channel": "family-kitchen", "sender": "carol",   "text": "yogurt too",                            "sentAt": "2026-07-05T08:35:00Z" },
+  { "id": "m8", "channel": "family-kitchen", "sender": "bob",     "text": "actually we do need milk, scratch that", "sentAt": "2026-07-05T08:40:00Z" }
+]

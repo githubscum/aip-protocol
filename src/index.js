@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 AIP Protocol contributors
 
 /**
@@ -100,6 +100,7 @@ export {
   proveWithCircuitInput,
   readVerificationKey,
   setCircuitsDir,
+  EXPECTED_VKEY_SHA256,
 } from './attestation.js';
 
 export {

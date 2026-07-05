@@ -881,9 +881,23 @@ error codes. Implementations MUST use the codes as strings (e.g.
 | 046  | TRANSPORT_DISCONNECTED                 | true |
 | 047  | TRANSPORT_TIMEOUT                      | true |
 
-### 16.10 Reserved ranges
+### 16.10 Envelope freshness and versioning
 
-Codes `051-099` are reserved for vendor-specific extensions. Vendors
+Allocated in v1.1.0 to replace the v1.1.0 reuse of `AIP_ERR_020`
+(`CAPABILITY_EXPIRED`) for `aipVersion` mismatch and `AIP_ERR_013`
+(`TASK_PAYLOAD_TOO_LARGE`) for `issuedAt` clock-skew. The legacy
+codes retain their original semantics and are no longer reused for
+envelope-freshness / version-failure conditions. See
+`CHANGELOG.md` "v1.1.0 — Day-0 cleanup" for the migration note.
+
+| Code | Name | Retriable |
+|------|------|-----------|
+| 051  | ENVELOPE_VERSION_NOT_SUPPORTED      | false |
+| 052  | ENVELOPE_FRESHNESS_VIOLATION        | false |
+
+### 16.11 Reserved ranges
+
+Codes `053-099` are reserved for vendor-specific extensions. Vendors
 MUST register their extension codes with the AIP maintainers to avoid
 collision. Vendors MAY use their own error format inside the `detail`
 field of an `AIP_ERR_*` envelope, but the top-level `errorCode` MUST

@@ -1,0 +1,198 @@
+================================================================================
+aip-pots-v1 — Powers of Tau ceremony transcript for aip-attest-v1
+================================================================================
+
+This document is the trusted-setup transcript for the v1.1.0
+`aip-attest-v1` Groth16/BN254 circuit shipped in `circuits/`. It
+records the parameters, the Phase 1 PoT ceremony, the Phase 2
+per-circuit contribution, and the resulting artifact hashes. It is
+the source of truth for an integrator (or a future auditor) who
+wants to verify the artifacts were produced honestly, or to
+upgrade to a v1.2 community ceremony.
+
+Single-party setup. v1.2 will run a multi-party community PoT; the
+upgrade path is mechanical from this transcript. See
+`KNOWN-LIMITS.md` and `CHANGELOG.md` for the migration plan.
+
+--------------------------------------------------------------------------------
+1. CIRCUIT
+--------------------------------------------------------------------------------
+
+Name:        aip-attest-v1
+Source:      circuits/aip-attest-v1.circom
+Family:      aip-attest-v1 (spec §5.3.2)
+Use:         AIP §5.3 use-once principal attestation
+Constraints: 507 non-linear + 615 linear = 1122 total
+Witness:     2 private inputs (principalId, nonce)
+             3 public inputs  (commitmentRoot, nullifier, epoch)
+Curve:       BN254 (alt_bn128)
+Proving sys: Groth16 (permitted variant per spec §5.3.7)
+
+Circuit hash (snarkjs groth16 setup output):
+    5312b774 0c24c4a1 bba479ab 829cf983
+    98e68ac2 7e6a0fe3 427b6fa8 3fdcb573
+    bcd87666 25062164 10e98a28 7d41d2df
+    9cda278f 69627eb8 dc7da08f 5cca47a8
+
+--------------------------------------------------------------------------------
+2. PHASE 1 — POWERS OF TAU (BN128, 2^15)
+--------------------------------------------------------------------------------
+
+Powers of Tau ceremony for the BN128 (alt_bn128) curve, 2^15 =
+32,768 maximum constraints. Our circuit uses 1,122, so the PoT has
+2^15 / 1,122 ≈ 29x headroom. A v1.2 PoT upgrade can use the same
+power-of-two or go higher (e.g. 2^17) without redoing the
+per-circuit contribution.
+
+Step 1: Initial PoT
+    snarkjs powersoftau new bn128 15 pot15_0000.ptau
+
+    Blank contribution hash:
+        786a02f7 42015903 c6c6fd85 2552d272
+        912f4740 e1584761 8a86e217 f71f5419
+        d25e1031 afee5853 13896444 934eb04b
+        903a685b 1448b755 d56f701a fe9be2ce
+
+    First contribution hash (snarkjs-generated beacon):
+        eca6f514 b89180fc fc6bf9f8 81a5670c
+        45419054 f1f6fec9 3628d6d1 bf995fbf
+        677d427c d40a7c05 ebb14fe5 ee96aff2
+        b4994dc0 e2904852 b408a9e7 fe36a02e
+
+Step 2: Single-party contribution
+    snarkjs powersoftau contribute pot15_0000.ptau pot15_0001.ptau \
+        --name="aip-pots-v1 phase 1 contribution" \
+        -e="<entropy>"
+
+    Entropy source: a 128-bit CSPRNG sample drawn at contribution
+    time (wall-clock + OS entropy, not reproducible). The
+    `-e` argument is a high-entropy string; the actual bytes do
+    not need to be published for the transcript to be useful —
+    what matters is that snarkjs consumed them and the
+    contribution hash changed.
+
+    Contribution response hash imported:
+        036fa6ca bcf560c5 bd7acc03 62336818
+        f20e4565 485b34bc dd0f29f7 ba4d4440
+        415bb7e6 eea8d232 ac585379 d8768e00
+        5dc4b20e 440b7c51 32880fa2 b7f4f321
+
+    Next challenge hash:
+        0529b0f2 47a9e403 4ce4d220 00c7e93c
+        02d514fd 098f3b70 77829fd9 68642549
+        b21c13a7 c2c99ed8 a0a2d629 a8e4f330
+        00965c6a 99a51867 1f108f0c 41b00a46
+
+Step 3: Phase 2 prepare (no entropy added; converts PoT to a
+phase-2-ready form for the per-circuit contribution)
+    snarkjs powersoftau prepare phase2 pot15_0001.ptau pot15_final.ptau
+
+--------------------------------------------------------------------------------
+3. PHASE 2 — PER-CIRCUIT CONTRIBUTION
+--------------------------------------------------------------------------------
+
+The Phase 2 contribution mixes the PoT with the circuit hash
+above, producing a circuit-specific `.zkey`.
+
+Step 1: Initial groth16 setup
+    snarkjs groth16 setup build/aip-attest-v1.r1cs pot15_final.ptau \
+        build/aip-attest-v1_0000.zkey
+
+    Circuit hash (matches above): 5312b774 0c24c4a1 ... 5cca47a8
+
+Step 2: Per-circuit contribution
+    snarkjs zkey contribute build/aip-attest-v1_0000.zkey \
+        build/aip-attest-v1_final.zkey \
+        --name="aip-pots-v1 circuit contribution" \
+        -e="<entropy>"
+
+    Entropy source: 128-bit CSPRNG sample drawn at contribution
+    time. Same reproducibility note as Phase 1.
+
+    Contribution hash:
+        02675ca6 d4b3e755 0de50f47 85f47d24
+        12f16016 15c874a9 05f3cda8 38ffc4fb
+        7ca04653 87921387 c6ae83ee 78132400
+        88a2fe6b dd50b9c0 39ef3eb5 cdf5639b
+
+    ZKey verification: snarkjs zkey verify
+    `r1cs + ptau + zkey` reports "ZKey Ok!" — the per-circuit
+    contribution is consistent with the source R1CS and the
+    Phase 1 PoT.
+
+Step 3: Export verification key
+    snarkjs zkey export verificationkey build/aip-attest-v1_final.zkey \
+        build/aip-attest-v1.verification_key.json
+
+    Detected protocol: groth16
+
+--------------------------------------------------------------------------------
+4. COMMITTED ARTIFACTS (in circuits/)
+--------------------------------------------------------------------------------
+
+| File                                          | Size (bytes) |
+|-----------------------------------------------|-------------:|
+| aip-attest-v1.circom                          | 2,788        |
+| aip-attest-v1.wasm                            | 2,164,979    |
+| aip-attest-v1.zkey                            |   537,478    |
+| aip-attest-v1.verification_key.json           |     3,288    |
+| aip-attest-v1.pots-transcript.txt             | (this file) |
+
+The verification-key file's raw-bytes SHA-256 is the value pinned
+in `src/attestation.js` as `EXPECTED_VKEY_SHA256`:
+
+    EXPECTED_VKEY_SHA256 = 669599e9f7f6da21f7084f8bfe9b93f5
+                          5ebdfb7a955c77b8678fa978e946f81
+
+A host that swaps in a different `circuits/` directory (e.g. a
+self-built `aip-attest-v1` for a v1.2 community ceremony) MUST
+update this constant in `src/attestation.js` after regenerating
+the fingerprint via:
+
+    shasum -a 256 circuits/aip-attest-v1.verification_key.json   # macOS
+    sha256sum    circuits/aip-attest-v1.verification_key.json   # Linux
+    certutil -hashfile circuits/aip-attest-v1.verification_key.json SHA256  # Windows
+
+--------------------------------------------------------------------------------
+5. END-TO-END PROOF CHECK
+--------------------------------------------------------------------------------
+
+After the artifacts were produced, a test proof was generated and
+verified end-to-end:
+
+    snarkjs groth16 fullprove <test-input.json> \
+        aip-attest-v1.wasm aip-attest-v1.zkey \
+        proof.json public.json
+    snarkjs groth16 verify aip-attest-v1.verification_key.json \
+        public.json proof.json
+    => "OK!"
+
+The 6 conformance tests in `tests/attestation.test.js` (attest +
+verify, nullifier reuse, tampered proof, wrong ceremony, expired
+epoch, forged commitmentRoot) all pass against these artifacts.
+
+--------------------------------------------------------------------------------
+6. UPGRADE TO v1.2 COMMUNITY CEREMONY
+--------------------------------------------------------------------------------
+
+The transcript is structured so a multi-party community PoT is a
+mechanical upgrade. To upgrade:
+
+  1. Run snarkjs powersoftau with the desired number of
+     participants (N>=2). Each participant runs
+     `snarkjs powersoftau contribute`, which appends a contribution
+     hash to the transcript. The last participant adds a
+     `snarkjs powersoftau beacon` (a public-coin beacon, e.g. from
+     a block hash) and a `snarkjs powersoftau prepare phase2`.
+  2. Re-run Phase 2 with the new pot15_final.ptau, regenerating
+     aip-attest-v1_final.zkey. Each Phase 2 participant appends
+     their contribution hash to this transcript.
+  3. Re-export the verification key.
+  4. Update `EXPECTED_VKEY_SHA256` in `src/attestation.js`.
+  5. Update this transcript with the new hashes and the list of
+     participants. Append the new section under §7; do not rewrite
+     §1-§6 (the v1.1.0 single-party setup is a historical record).
+
+================================================================================
+End of aip-pots-v1 transcript.
+================================================================================

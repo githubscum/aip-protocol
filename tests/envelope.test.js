@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 AIP Protocol contributors
 
 /**
@@ -177,9 +177,13 @@ test('case 5: expired envelope (expiresAt < now) → AIP_ERR_001', () => {
 
 // ──────────────────────────────────────────────────────────────────────────
 // Case 6: future-dated issuedAt is rejected (clock skew protection).
+//          v1.1.0: now uses AIP_ERR_052 (ENVELOPE_FRESHNESS_VIOLATION).
+//          Previously reused AIP_ERR_013 (TASK_PAYLOAD_TOO_LARGE) which
+//          was semantically wrong; see CHANGELOG.md "v1.1.0 — Day-0
+//          cleanup" for the migration note.
 // ──────────────────────────────────────────────────────────────────────────
 
-test('case 6: issuedAt in the future → AIP_ERR_013', () => {
+test('case 6: issuedAt in the future → AIP_ERR_052', () => {
   const sessionId = 'envelope-test-6';
   clearMessageIdCache(sessionId);
   const future = new Date(Date.now() + 5 * 60_000).toISOString();  // 5 min ahead
@@ -194,7 +198,7 @@ test('case 6: issuedAt in the future → AIP_ERR_013', () => {
   });
   const result = verifyMessageEnvelope(env, 'BUILDER');
   assert.equal(result.valid, false, 'future-dated envelope must be rejected');
-  assert.equal(result.errorCode, 'AIP_ERR_013', `expected AIP_ERR_013, got ${result.errorCode}`);
+  assert.equal(result.errorCode, 'AIP_ERR_052', `expected AIP_ERR_052, got ${result.errorCode}`);
 });
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -213,19 +217,46 @@ test('case 7: tampered body invalidates signature → AIP_ERR_008', () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// Case 8: aipVersion mismatch → AIP_ERR_020 (CAPABILITY_EXPIRED in spec).
-//          (In spec §16.4, AIP_ERR_020 is CAPABILITY_EXPIRED; we reuse it
-//          for envelope-version-mismatch since there is no dedicated
-//          envelope-version error code. This is a v1.2 follow-up to add
-//          a dedicated code.)
+// Case 8: aipVersion mismatch → AIP_ERR_051
+//          (ENVELOPE_VERSION_NOT_SUPPORTED, allocated in v1.1.0 to
+//          replace the previous reuse of AIP_ERR_020
+//          CAPABILITY_EXPIRED. See CHANGELOG.md "v1.1.0 — Day-0
+//          cleanup" for the migration note.)
 // ──────────────────────────────────────────────────────────────────────────
 
-test('case 8: aipVersion mismatch → AIP_ERR_020', () => {
+test('case 8: aipVersion mismatch → AIP_ERR_051', () => {
   const sessionId = 'envelope-test-8';
   clearMessageIdCache(sessionId);
   const env = builderEnvelope({ sessionId });
   const wrongVersion = { ...env, aipVersion: '0.0.0' };
   const result = verifyMessageEnvelope(wrongVersion, 'BUILDER');
   assert.equal(result.valid, false, 'version-mismatch envelope must be rejected');
-  assert.equal(result.errorCode, 'AIP_ERR_020', `expected AIP_ERR_020, got ${result.errorCode}`);
+  assert.equal(result.errorCode, 'AIP_ERR_051', `expected AIP_ERR_051, got ${result.errorCode}`);
+});
+
+// Case 9: past-dated issuedAt is rejected (clock skew protection).
+//          v1.1.0: now uses AIP_ERR_052 (ENVELOPE_FRESHNESS_VIOLATION).
+//          The past-direction path was previously untested; case 6 only
+//          covered the future-direction path. Both directions now share
+//          the same dedicated code per §16.10.
+
+test('case 9: issuedAt in the past → AIP_ERR_052', () => {
+  const sessionId = 'envelope-test-9';
+  clearMessageIdCache(sessionId);
+  // 10 minutes in the past — past the REJECT_PAST_MS (5 min) window
+  const past = new Date(Date.now() - 10 * 60_000).toISOString();
+  const env = createMessageEnvelope({
+    fromAgentType: 'BUILDER',
+    toDid:         'did:aip:REVIEWER:placeholder',
+    messageType:   MESSAGE_TYPES.TASK,
+    sessionId,
+    body:          { hello: 'world' },
+    issuedAt:      past,
+    // expiresAt must also be in the past, otherwise the envelope is
+    // rejected for expiry (AIP_ERR_001) before freshness is checked.
+    expiresAt:     past,
+  });
+  const result = verifyMessageEnvelope(env, 'BUILDER');
+  assert.equal(result.valid, false, 'past-dated envelope must be rejected');
+  assert.equal(result.errorCode, 'AIP_ERR_052', `expected AIP_ERR_052, got ${result.errorCode}`);
 });

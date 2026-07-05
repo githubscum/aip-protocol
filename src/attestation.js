@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 AIP Protocol contributors
 
 /**
@@ -83,11 +83,71 @@ let _circuitsDir = process.env.AIP_CIRCUITS_DIR
   || path.resolve(__dirname, '..', 'circuits');
 
 /**
+ * SHA-256 of the raw `circuits/aip-attest-v1.verification_key.json`
+ * file as it ships in this package (snarkjs emits pretty-printed
+ * JSON; the fingerprint is the hash of the file bytes, not the
+ * canonical-JSON of the parsed object). The fingerprint is checked
+ * lazily on the first `attest()` / `verify_principal_attestation()`
+ * call; if the artifacts on disk do not match, a clear error is
+ * thrown instead of running a circuit the integrator did not expect.
+ *
+ * Hosts that have built their own `aip-attest-v1` circuit (e.g. via
+ * the `rebuild-circuit` package script) MUST update this constant
+ * to their own vkey's SHA-256. See
+ * `circuits/aip-attest-v1.pots-transcript.txt` for the trusted-setup
+ * transcript and the build steps.
+ */
+export const EXPECTED_VKEY_SHA256 = '669599e9f7f6da21f7084f8bfe9b93f5e5ebdfb7a955c77b8678fa978e946f81';
+
+/** True once we've successfully verified the vkey fingerprint for this process. */
+let _fingerprintChecked = false;
+
+/**
  * Resolve the current circuits directory. Reads the (mutable) module-level
  * `_circuitsDir` so the latest `setCircuitsDir()` call wins on every call.
  */
 function circuitsDir() {
+  if (!_fingerprintChecked) verifyCircuitFingerprint();
   return _circuitsDir;
+}
+
+/**
+ * Lazily verify that the vkey at the current `_circuitsDir` matches
+ * `EXPECTED_VKEY_SHA256`. Throws a descriptive error if the artifacts
+ * have been swapped, corrupted, or never updated for a host build.
+ *
+ * This is a defense-in-depth check on top of the vkey hash that
+ * Groth16's `verify` already computes — the failure mode it catches
+ * is "integrator copied a stale or test circuit into a
+ * `circuits/` directory and shipped it." The error message names
+ * the expected hash so an integrator reading it can diagnose
+ * without re-reading this file.
+ */
+function verifyCircuitFingerprint() {
+  const vkeyPath = path.join(_circuitsDir, 'aip-attest-v1.verification_key.json');
+  let raw;
+  try {
+    raw = fs.readFileSync(vkeyPath, 'utf8');
+  } catch (err) {
+    throw new Error(
+      `aip-attest-v1 verification key not found at ${vkeyPath}. ` +
+      `The AIP module refuses to run an attestation against a missing ` +
+      `circuit artifact. If you have a custom build, set the circuits ` +
+      `directory via setCircuitsDir() or AIP_CIRCUITS_DIR.`
+    );
+  }
+  const hash = createHash('sha256').update(raw).digest('hex');
+  if (hash !== EXPECTED_VKEY_SHA256) {
+    throw new Error(
+      `aip-attest-v1 circuit fingerprint mismatch. ` +
+      `Expected SHA-256 ${EXPECTED_VKEY_SHA256} but found ${hash} at ${vkeyPath}. ` +
+      `The artifacts at this path do not match the canonical AIP circuit. ` +
+      `If you have a custom build, update EXPECTED_VKEY_SHA256 in ` +
+      `src/attestation.js after regenerating the fingerprint via ` +
+      `'shasum -a 256 aip-attest-v1.verification_key.json'.`
+    );
+  }
+  _fingerprintChecked = true;
 }
 
 /**
@@ -103,6 +163,9 @@ export function setCircuitsDir(dir) {
     throw new Error('setCircuitsDir: dir must be a non-empty string');
   }
   _circuitsDir = dir;
+  // Force the fingerprint to be re-checked against the new directory
+  // on the next attest() / verify_principal_attestation() call.
+  _fingerprintChecked = false;
 }
 
 // ──────────────────────────────────────────────────────────────────────────

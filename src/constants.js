@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 AIP Protocol contributors
 
 /**
@@ -217,6 +217,15 @@ export const AIP_ERROR_CODES = Object.freeze({
   AIP_ERR_045: { code: 'AIP_ERR_045', name: 'STORAGE_BINDING_VIOLATION',         retryable: false },
   AIP_ERR_046: { code: 'AIP_ERR_046', name: 'TRANSPORT_DISCONNECTED',            retryable: true  },
   AIP_ERR_047: { code: 'AIP_ERR_047', name: 'TRANSPORT_TIMEOUT',                 retryable: true  },
+  // ── §16.10 Envelope freshness and versioning (AIP v1.1.0) ──
+  // Allocated in v1.1.0 to replace the v1.1.0 reuse of `AIP_ERR_020`
+  // (CAPABILITY_EXPIRED) for `aipVersion` mismatch and `AIP_ERR_013`
+  // (TASK_PAYLOAD_TOO_LARGE) for `issuedAt` clock-skew. The legacy codes
+  // retain their original semantics and are no longer reused for
+  // envelope-freshness / version-failure conditions. See CHANGELOG.md
+  // "v1.1.0 — Day-0 cleanup" for the migration note.
+  AIP_ERR_051: { code: 'AIP_ERR_051', name: 'ENVELOPE_VERSION_NOT_SUPPORTED',    retryable: false },
+  AIP_ERR_052: { code: 'AIP_ERR_052', name: 'ENVELOPE_FRESHNESS_VIOLATION',      retryable: false },
 });
 
 // ──────────────────────────────────────────────────────────────────────────

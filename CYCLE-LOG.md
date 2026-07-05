@@ -1030,3 +1030,483 @@ runtime state files) — no changes needed there.
 ---
 
 *End of v1.1.0 release cycle log.*
+
+---
+
+# v1.1.0 addendum — `examples/openclaw` planning (2026-07-04)
+
+## H. Why this addendum exists
+
+The v1.1.0 release shipped the spec↔code alignment work
+described in §A-§G. After release, planning began for the
+first example module under `examples/`: an integration
+demonstrating AIP running **alongside** OpenClaw, a third-party
+personal-AI runtime (open-source, JSON-RPC over WebSocket,
+~381K stars on GitHub, sponsored by OpenAI / GitHub / NVIDIA
+/ Vercel). The integration is documented in
+`examples/openclaw/PDLC.md`.
+
+This addendum captures the decisions made during planning,
+the corrections to earlier LLM-generated plans, and the
+follow-ups left open. The addendum is **planning** — no code
+in `src/` was touched, and `examples/openclaw/` currently
+contains only `PDLC.md`.
+
+## I. Decisions locked during planning
+
+### I.1 Integration boundary: alongside, not inside
+
+AIP runs as a separate bridge process next to OpenClaw, never
+imports OpenClaw's source, never patches it, never depends on
+the `openclaw` package. The bridge uses OpenClaw's documented
+public surface (JSON-RPC methods `agent`, `agent.identity.get`,
+`agents.list`) only as a stimulus. This is enforced in the
+PDLC's "Integration boundary" section as a hard rule: do not
+modify `src/`, do not import from `openclaw/...`, do not
+commit secrets.
+
+**Why.** Keeps the example honest. OpenClaw is not a
+dependency of the AIP protocol and never will be; an example
+that fakes an OpenClaw dependency would mislead a validator.
+
+### I.2 Threat model: hash-chained audit, no third-party witness
+
+The example demonstrates that two OpenClaw instances on the
+same LAN can delegate a calendar read with cryptographic
+non-repudiation. A reviewer raised the question "who keeps the
+log" and pointed out that an earlier draft of the PDLC
+mentioned "a third party holding both logs." This was wrong.
+
+The correct model (per AIP spec §10 and the trust-model
+memory note): each bridge holds its own local JSONL log;
+chains are signed and hash-linked; `verifyChain` runs locally
+with the bridge's public key; no third party hosts or
+witnesses anything. The phrase "math is the witness" is the
+short form. The PDLC's "How verification works" section
+expands this into a 10-step reproducible path a verifier
+walks.
+
+**Why it matters.** The earlier "third party" framing would
+have made the example read as if AIP depended on a
+transparency log or a hosted auditor. It does not. AIP is
+explicitly **not** a blockchain and **not** a transparency
+log; the trust model is local, signed, and self-verifying.
+The PDLC was corrected to remove the third-party phrasing.
+
+### I.3 Mutual handshake + capability router (not just one)
+
+The visible demo is: bridge A has a task ("read calendar"),
+runs a deterministic skill-matcher against the manifests it
+has already collected from peers, picks the highest-scoring
+peer above threshold, delegates. The mutual handshake
+(signed manifest exchange, mutual identity verification) is
+the foundation; the capability router is the foreground
+story. The skill-matcher scoring rule is locked in the PDLC:
+exact name match = 1.0, substring match = 0.7, Jaccard tag
+overlap × 0.6, threshold 0.5.
+
+**Why both.** The mutual handshake is what makes the trust
+model work — A will not delegate to B without verifying B's
+identity and B's manifest. The router is what makes the demo
+concrete — A scoring B's manifest and picking it is a single
+observable step a reviewer can read in 30 seconds.
+
+### I.4 No Python, no Docker, no separate DB
+
+The example is Node ESM only. It imports from
+`../../src/index.js`. It uses the existing JSONL audit log
+from `src/auditLog.js` (per-bridge log path via
+`AIP_AUDIT_LOG_PATH`). No `policies.yaml`, no SQLite, no
+FastAPI, no Docker Compose, no OPA. Tests are `node --test`
+to match the rest of the repo.
+
+**Why this is a correction.** An earlier LLM-generated plan
+proposed a Python 3.11 / FastAPI / pytest / SQLite stack for
+the same example. That would have been a parallel Python
+service inside a Node repository, sharing no types or
+envelope code with `src/`. It would have demonstrated
+OpenClaw integration, not AIP integration. Replaced.
+
+### I.5 No cycle / rhythm bookkeeping in this PDLC
+
+A separate "cycle" concept (unit of work, default 15-minute
+budget, hard 60-minute cap, `cycle_status.json` resume
+tokens, `CYCLE.md` rhythm policy) was prototyped and then
+explicitly excluded from the example. The PDLC's "Out of
+scope" section lists it. If a cycle-tracking experiment
+happens later, it wraps around PDLCs, it does not live
+inside them.
+
+**Why excluded.** The example is one deliverable. The cycle
+concept is a separate concern about how to run many such
+deliverables. Conflating them would have made the PDLC
+harder to read and given the cycle machinery a fake sense
+of being implemented.
+
+## J. Drift inventory for this addendum
+
+No drift in the protocol sense — `src/` was not modified. The
+addendum is documentation and planning only.
+
+- **J.1** `examples/openclaw/PDLC.md` created (single file).
+- **J.2** `examples/openclaw/README.md`, `package.json`,
+  `src/`, `tests/`, `transcript.txt`, `manifest.example.json`,
+  `fixtures/calendar.json` — all listed in the PDLC's
+  artifact list, none yet produced.
+- **J.3** No `cycle_status.json`, no `CYCLE.md`, no rhythm
+  bookkeeping files — explicitly out of scope (see I.5).
+
+## K. Verification
+
+The planning addendum is not verifiable by `npm test`. What
+a validator can check now:
+
+- `examples/openclaw/PDLC.md` exists and is readable.
+- `src/`, `tests/` (the protocol tests), `circuits/`,
+  `docs/`, and root `package.json` are unchanged.
+- `node scripts/brand-neutrality.mjs` still passes (the
+  new file is in `examples/`, not `src/`, so the
+  brand-neutrality check is unaffected; included for
+  completeness).
+
+## L. What's NOT done (intentionally, this addendum)
+
+- **L.1** No `examples/openclaw/README.md`. The README is
+  the first thing the agent executing the PDLC must write.
+- **L.2** No `package.json` in the example. The agent must
+  create it. Dependency surface is the same as the root
+  `package.json` plus nothing.
+- **L.3** No `src/agentA.js`, `src/agentB.js`,
+  `src/bridge.js`, `src/manifest.js`, `src/skillMatcher.js`,
+  `src/openclawStub.js`, `src/audit.js`. All listed in the
+  PDLC's artifact list; none produced.
+- **L.4** No tests. The four `node --test` files
+  (`handshake.test.js`, `skillMatcher.test.js`,
+  `delegation.test.js`, `auditChain.test.js`) are listed in
+  the PDLC's acceptance criteria; none produced.
+- **L.5** No `transcript.txt`. Generated by `npm run demo`,
+  which requires the implementation to exist.
+- **L.6** No `manifest.example.json` or
+  `fixtures/calendar.json`. Listed in the artifact list.
+- **L.7** No real OpenClaw instance tested against. The
+  example uses a stub (`src/openclawStub.js`) that exposes
+  the JSON-RPC methods the example exercises. A real
+  OpenClaw install would replace the stub at integration
+  time. This is documented in the PDLC's "What the example
+  does not claim" section.
+- **L.8** No ZK attestation in this iteration. Ed25519
+  signatures on envelopes are sufficient for the threat
+  model in the PDLC. ZK attestation (`src/attestation.js`)
+  is available and could be added to a later iteration
+  if the threat model expands.
+- **L.9** No cross-bridge audit reconciliation. The data
+  model supports it (each entry has `sessionId` and
+  `taskId`; both are signed), but the example does not
+  implement it. A planned follow-on would consume both
+  bridges' logs and walk them by `sessionId`/`taskId` to
+  reconstruct the full collaboration.
+
+## M. Open questions for a future cycle
+
+1. **Should the example run against a real OpenClaw
+   install?** A future cycle could replace the stub with a
+   thin client that connects to a real `openclaw` gateway.
+   This would validate the integration boundary against
+   actual OpenClaw behavior, not just the documented
+   surface. It would also surface any doc↔behavior drift
+   in OpenClaw's Agent Protocol.
+
+2. **Should the skill-matcher scoring rule support
+   embedding similarity?** The current rule is
+   deterministic and explainable but coarse. A future
+   iteration could add an embedding-similarity branch
+   (e.g., cosine similarity of skill descriptions above
+   some threshold) without changing the existing
+   1.0/0.7/0.6 cases. Worth deciding before the rule
+   becomes load-bearing in more places.
+
+3. **Does the threat model hold if either bridge's host
+   is compromised at runtime?** The PDLC's verification
+   section is explicit that it does not protect against
+   key compromise at write time. A future threat-model
+   pass could explore: hardware-backed keys, key
+   attestation, or a separate "compromised-bridge"
+   detection rule using the audit log's anomaly
+   patterns.
+
+4. **Should the example's bridge be published as a
+   separate npm package?** It currently lives in
+   `examples/`, which the repo's `package.json` `files`
+   list does not include. A future decision: keep it as
+   an example (read-by-clone, not installed), or publish
+   it as `@aip-protocol/openclaw-bridge` (installed via
+   npm). The first is honest about scope; the second is
+   more useful to OpenClaw users but creates a
+   maintenance commitment.
+
+## N. Lessons captured during this session
+
+- **N.1** "Plan in days/hours" framings drift. The
+  previous planning turn estimated the example as "3 days"
+  with day-level subtasks. The actual work — producing one
+  PDLC and correcting the integration boundary — was a
+  single planning session. The lesson: when an LLM
+  generates a day-by-day plan, it is often overconfident
+  about scope and under-confident about corrections that
+  will surface. The cycle/rhythm concept was an attempt
+  to bound this; it was set aside for the example
+  itself but remains a candidate for the broader
+  project workflow.
+- **N.2** "Third-party witness" is a phrasing trap. It
+  sounds plausible and reads like a real cryptographic
+  pattern, but it implies a hosted auditor or a
+  transparency log, which AIP explicitly is not. The
+  trust model is local + signed + self-verifying. The
+  PDLC was corrected; the framing should be applied
+  consistently in any future docs that mention audit.
+- **N.3** Invented envelope fields are a tell. The first
+  LLM plan used `type`/`agent_did`/`capability`/
+  `signature:"hmac:..."`/`timestamp`. The real
+  `MessageEnvelope` uses `envelopeId`/`from`/`to`/
+  `issuedAt`/`expiresAt`/`previousHash`/`signature` with
+  Ed25519 over RFC 8785 canonical JSON. The mismatch is
+  obvious in retrospect. The discipline going forward:
+  any example that touches envelopes must read
+  `src/messageEnvelope.js` first and use its exports,
+  not invented field names.
+- **N.4** Stack match matters more than feature match.
+  The Python detour would have produced a demo that
+  exercised OpenClaw integration but not AIP integration,
+  because it would have shared no code with `src/`. The
+  Node ESM match produces a demo where every signature,
+  every envelope, every audit entry uses the real AIP
+  primitives.
+
+## O. Whitepaper update (this session)
+
+The `examples/openclaw/PDLC.md` planning surfaced that the
+whitepaper's §6 ("The audit chain") described the chain
+**mechanism** but did not explicitly state the **procedure**
+for verification, the **locality** of the log, or the
+**threat model** for what verification does and does not
+protect against. The "third-party witness" phrasing that
+crept into the PDLC's first draft was a symptom of the
+gap: the paper left room for the wrong mental model.
+
+### O.1 What was added to `docs/AIP-whitepaper-concise.md`
+
+Four subsections appended to §6, in the paper's voice (short
+declarative sentences, occasional rhetorical moves, no LLM
+filler):
+
+- **§6.1 Who holds the log, and who verifies.** Explicit
+  statement that the audit chain is a local artifact of the
+  agent that wrote it; each agent holds its own JSONL log on
+  its own filesystem; no third party hosts, aggregates, or
+  witnesses the log; the math is the witness. Names what a
+  verifier needs (log file, public key, `verifyChain` or
+  equivalent hand-roll) and what they do not need (network,
+  counterparty's log, trust in the writer, timestamp
+  authority).
+- **§6.2 The verification procedure.** Walks the three
+  checks (signature, `entryHash`, `previousHash`) as a
+  reproducible procedure from the first entry
+  (`previousHash: null`) to the last; notes O(n) complexity
+  and sub-millisecond verification on commodity hardware
+  for typical session sizes.
+- **§6.3 What verification does and does not protect
+  against.** Explicit: it protects against retroactive
+  tampering and forgery (signatures bind entries to keys at
+  write time). Explicit: it does **not** protect against key
+  compromise at write time (key rotation is the separate
+  mechanism, per §2), and it does **not** protect against an
+  agent that refuses to write an entry (the counterparty's
+  envelope collection is the independent record).
+- **§6.4 Cross-party reconciliation.** Names the property
+  that lets a third party reconstruct a two-party session
+  from the two independent logs: same `sessionId`, same
+  `taskId`, cryptographic checks (signatures plus hash
+  links) — no trust in either writer, no shared
+  infrastructure, no synchronized clock required. This is
+  the property the `examples/openclaw` PDLC's threat model
+  is built on.
+
+The §10 Conclusion was updated to include a one-sentence
+summary of the new property: "The audit chain is held
+locally by the agent that wrote it and is verified locally
+by anyone who has a copy — no third party is in the loop,
+because the math is the witness."
+
+The version stamp is unchanged: v1.0.2 — 2026-07-02. The
+update is a clarifying edit, not a protocol change. The wire
+format, the verification checks, and the conformance levels
+are unchanged. A reader who already understood the chain
+will find §6.1-§6.4 to be the procedure that was implicit
+in the mechanism.
+
+### O.2 Cross-reference to the addendum's other decisions
+
+- **I.2** (threat model) — the whitepaper update is the
+  paper-side counterpart to the PDLC's "no third-party
+  witness" correction. Both now say the same thing in
+  different voices: the PDLC's voice is implementation-
+  oriented (the bridge process, the log file, the
+  verification steps), the whitepaper's voice is
+  specification-oriented (the chain property, the locality
+  rule, the threat model).
+- **I.5** (no cycle/rhythm bookkeeping) — unaffected. The
+  whitepaper is about the protocol, not about how the
+  protocol's examples are produced. The two concerns
+  remain separate.
+- **L.7** (no real OpenClaw install) — the whitepaper
+  update strengthens the case that the example's threat
+  model is real (not OpenClaw-specific): the
+  cross-party reconciliation property is general, and
+  any two AIP-conformant agents on the same LAN or across
+  a federation get it for free.
+
+### O.3 What the whitepaper update did NOT do
+
+- **O.3.1** Did not change the wire format. No new
+  envelope fields, no new audit entry fields, no new
+  message types, no new error codes.
+- **O.3.2** Did not change the conformance levels in §9.
+  Core / Extended / Full are unchanged.
+- **O.3.3** Did not change §7 (Privacy by default). §6.1
+  is consistent with §7's structural rules; nothing in
+  §7 needs revision.
+- **O.3.4** Did not add a new section. §6 was extended in
+  place; the table of contents (and any document outline
+  that referenced §6) now has four subsections where it
+  had none.
+- **O.3.5** Did not bump the version. v1.0.2 stays. The
+  update is clarification, not a wire-breaking change.
+  If a future release introduces a wire change, the new
+  version stamp should also re-rev the whitepaper's
+  audit-chain figure (Figure 2) and any prose that quotes
+  field names. None of that applies here.
+
+### O.4 Follow-up: timestamp monotonicity (this session)
+
+A subsequent review pass on §6.4 surfaced that the original
+wording "the cryptographic checks (signatures plus hash
+links) are what establish the timeline" was conflating
+**causal** ordering (which the chain does establish) with
+**wall-clock** ordering (which the chain does not). The
+original §6.4 also said "no synchronized clock" was
+required for reconciliation, which is true but elides the
+fact that the two timelines are different properties that
+can disagree without any cryptographic break.
+
+The decision: AIP does **not** enforce or check timestamp
+monotonicity. The `issuedAt` field is the writing agent's
+claim about wall-clock time, not a protocol assertion.
+Rationale: rejecting non-monotonic logs would punish
+benign events (laptop sleep, NTP step, VM clock
+adjustment, snapshot rehydration) with verification
+failures that have nothing to do with tampering. A
+non-monotonic log is informative, not a chain break; a
+reader who needs wall-clock ordering relies on the
+writing agent's clock discipline, not on the protocol.
+
+#### O.4.1 What changed in the whitepaper
+
+- **§6.3 (threat model)** — added a paragraph at the
+  end of the existing "does not protect against" block
+  making the monotonicity position explicit. Notes the
+  causal vs. wall-clock distinction, names the benign
+  events that would otherwise produce false verification
+  failures, and states the deliberate non-rejection
+  position.
+- **§6.4 (cross-party reconciliation)** — tightened the
+  closing sentence to distinguish the two timelines. The
+  revised text says the cryptographic checks establish
+  the causal timeline, the `issuedAt` fields are
+  the writing agents' claims about wall-clock time
+  (per §6.3), and the two can disagree without any
+  cryptographic break. Reconciliation does not require
+  a synchronized clock; it requires a careful reader
+  who treats the two timelines as distinct properties.
+- **§10 Conclusion** — unchanged. The conclusion
+  already says the math is the witness; the new
+  monotonicity clarification is consistent with that
+  framing and does not need a new line.
+
+#### O.4.2 What did NOT change
+
+- **O.4.2.1** The cryptographic chain itself is
+  unchanged. `previousHash`, `entryHash`, `signature`
+  are still the three checks; the chain still verifies
+  in O(n); `verifyChain` still returns
+  `AUDIT_CHAIN_BROKEN` only on actual chain breaks.
+- **O.4.2.2** The wire format is unchanged. No new
+  fields on the audit entry, no new error codes, no
+  new message types.
+- **O.4.2.3** Conformance levels in §9 are unchanged.
+  Core / Extended / Full are still defined by the
+  existing §6 requirements; the monotonicity
+  clarification is a property of the model, not a new
+  requirement.
+- **O.4.2.4** The version stamp is unchanged.
+  v1.0.2 — 2026-07-02 still applies.
+- **O.4.2.5** The `verifyChain` reference
+  implementation in `src/auditLog.js` is unchanged. It
+  does not check `issuedAt` monotonicity today, and
+  the new prose says it should not. A future
+  contributor who adds a monotonicity check would be
+  working against the spec; this cycle-log entry is
+  the receipt for why the check is absent on purpose.
+
+#### O.4.3 Open question for a future spec pass
+
+If a deployment needs stronger wall-clock guarantees
+than a single agent's clock discipline provides, the
+mechanism is not a monotonicity check on the log; it
+is a **signed timestamp** from an external authority
+(similar to RFC 3161). The current protocol has no
+field for this; adding one would be a wire change and
+a version bump. Out of scope for v1.0.x; mentioned
+here so a future reader knows the alternative path
+exists if a use case demands it.
+
+#### O.4.4 Framing tightened (this session)
+
+A subsequent review pass considered whether the §6.3
+paragraph should enumerate the benign events (laptop
+sleep, NTP step, VM clock adjustment, snapshot
+rehydration) that would otherwise produce false
+verification failures, in order to make the
+non-rejection position self-evidently correct. The
+decision was to take the more austere position
+instead: monotonicity is out of scope, and deployments
+that need it layer it on top. Rationale: the paper
+should state the position, not justify it at length;
+the cycle-log entry is the appropriate place for the
+rationale, and a future reader who needs the
+enumeration can find it here.
+
+The §6.3 paragraph in the paper is now two sentences.
+The position is unchanged: `verifyChain` does not
+check `issuedAt` monotonicity, `issuedAt` is a
+writer's claim, and the cryptographic chain
+establishes causal order only. The §6.4 change
+(distinguishing causal from wall-clock timeline) is
+unchanged. The §6.3 change is a tightening, not a
+reversal.
+
+#### O.4.5 What is now the canonical §6.3 monotonicity text
+
+> "The chain also does **not** enforce or check
+> timestamp monotonicity. The `issuedAt` field is the
+> writing agent's claim about wall-clock time, not a
+> protocol assertion; monotonicity is out of scope, and
+> deployments that need it layer it on top."
+
+This is the text a future validator should compare
+against the prose of any subsequent revision. If the
+prose changes in a future release, the cycle-log
+should be updated to record the change.
+
+---
+
+*End of `examples/openclaw` planning addendum.*

@@ -15,7 +15,7 @@ Be respectful. Be technical. Disagree on substance, agree on civility.
 ## License
 
 By contributing, you agree that your contributions will be licensed
-under the project's **AGPL-3.0-or-later** license.
+under the project's **Apache License 2.0** license.
 
 ## Brand-neutrality
 

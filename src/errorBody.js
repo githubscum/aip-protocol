@@ -1,14 +1,16 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 AIP Protocol contributors
 
 /**
  * @file errorBody.js
  * @description AIP v1.0 §6.6 ERROR Message Body — typed error envelope.
- * Maps to Appendix B error code registry (AIP_ERR_001 through AIP_ERR_020).
+ * Maps to spec §16 error code registry (AIP_ERR_001 through AIP_ERR_052
+ * in v1.1.0; the upper bound grows as the registry grows — see
+ * `AIP_ERROR_CODES` in `src/constants.js` for the canonical list).
  *
  * @module aip/errorBody
  * @author AIP Protocol contributors
- * @version 1.0.0
+ * @version 1.1.0
  */
 
 import { createMessageEnvelope } from './messageEnvelope.js';
@@ -40,7 +42,7 @@ export function buildErrorBody(params) {
   if (!params.errorCode) throw new Error('buildErrorBody: errorCode required');
   const codeDef = AIP_ERROR_CODES[params.errorCode];
   if (!codeDef) {
-    throw new Error(`buildErrorBody: unknown errorCode ${params.errorCode}; must be AIP_ERR_001..AIP_ERR_020`);
+    throw new Error(`buildErrorBody: unknown errorCode ${params.errorCode}; see AIP_ERROR_CODES in src/constants.js for the registered codes`);
   }
 
   return {

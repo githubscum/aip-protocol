@@ -6,7 +6,8 @@
 > spec is the authority of record. See
 > [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md) for the documented v1.1.0
 > scope boundaries (Groth16 as a permitted proving-system variant,
-> single-party ceremony PENDING, no production Halo2 tooling yet).
+> single-party ceremony PENDING, no production Halo2 tooling yet,
+> `aip-attest-v1` is a real Poseidon-Merkle-in-circuit).
 
 The **Agent Interoperability Protocol (AIP)** is an open-source,
 embeddable set of primitives for cognitive workflows between software
@@ -181,9 +182,16 @@ will route all reads/writes through `getDataStore()`.
 
 ## Circuits
 
-The Groth16 circuit artifacts for the §5.3 attestation live at
-`circuits/` in this package. Hosts that want to pin their own
-build can override:
+The `aip-attest-v1` circuit (spec §5.3) ships as a real Poseidon-
+Merkle-in-circuit with 3 public inputs (`commitmentRoot`,
+`nullifier`, `epoch`) and 2 private inputs (`principalId`,
+`nonce`). Both hashes are constrained in-circuit — the verifier
+needs only the Groth16 proof check, not an external Poseidon
+re-computation. The trusted-setup transcript is at
+[`circuits/aip-attest-v1.pots-transcript.txt`](circuits/aip-attest-v1.pots-transcript.txt).
+
+Hosts that want to pin their own build can override the artifacts
+directory:
 
 ```js
 import { setCircuitsDir } from '@aip-protocol/aip';
@@ -191,9 +199,17 @@ setCircuitsDir('/path/to/host/circuits');
 // or via env: AIP_CIRCUITS_DIR=/path/to/host/circuits
 ```
 
+If you override, you MUST also update `EXPECTED_VKEY_SHA256` in
+`src/attestation.js` to the SHA-256 of your
+`aip-attest-v1.verification_key.json`. The fingerprint is checked
+lazily on the first `attest()` call; a mismatch throws a
+descriptive error instead of running a circuit you did not
+expect.
+
 The package ships build outputs only (`.wasm`, `.zkey`,
-`verification_key.json`) — the `.circom` source and the
-ceremony transcript are not included.
+`verification_key.json`, `.circom` source, `pots-transcript.txt`).
+A `rebuild-circuit` script is included for hosts that want to
+re-run the trusted setup; see `package.json`.
 
 ## Test
 
@@ -204,7 +220,7 @@ npm run smoke # brand-neutrality + barrel-export + smoke
 
 ## License
 
-**AGPL-3.0-or-later** — see [`LICENSE`](LICENSE).
+**Apache License 2.0** — see [`LICENSE`](LICENSE).
 
 ## Spec
 

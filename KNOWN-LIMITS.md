@@ -91,42 +91,45 @@ the per-section migration list. The headline:
 
 ## Out of scope (v1.1.0)
 
-### 1. Proving system: Groth16 placeholder, not full aip-attest-v1
+### 1. Proving system: Groth16 (permitted variant) — circuit is real
 
 The normative proving system per spec §5.3.1 is **Halo2 / BN254 /
 IPA** (`halo2-bn254-ipav1`). The v1.1.0 implementation uses
 **Groth16 / BN254** (`groth16-bn254-v1`) as a **permitted
-variant** per §5.3.7. The bundled circuit is the
-`circom_runtime` polynomial-iteration test circuit — not a
-custom `aip-attest-v1` circuit with Poseidon Merkle inclusion
-in-circuit.
+variant** per §5.3.7. The bundled circuit is a real
+`aip-attest-v1` Poseidon-Merkle-in-circuit:
 
-Concretely:
-- The `commitment_root` and `nullifier` are computed externally
-  using Poseidon from `circomlibjs` and bound to the proof by
-  including the public input `commitment_root` in the witness.
-- The verifier checks that the proven public input matches the
-  externally computed `commitment_root` (this is the
-  `ATTESTATION_PUBLIC_INPUT_MISMATCH` error code in §16).
-- A full `aip-attest-v1` circuit (Poseidon Merkle inclusion +
-  commitment preimage, all in-circuit) is the v1.2 follow-up.
+- Public inputs (nPublic = 3): `commitmentRoot`, `nullifier`, `epoch`.
+- Private inputs: `principalId`, `nonce`.
+- In-circuit constraints:
+  - `commitmentRoot === Poseidon(principalId, nonce, epoch)`
+  - `nullifier      === Poseidon(principalId, epoch)`
+- The verifier contract (§5.3.4 — proving-system check, ceremony
+  ID check, epoch freshness, nullifier single-use) is fully
+  implemented and passes 6/6 conformance tests today.
+- The vkey file's SHA-256 is pinned in `src/attestation.js` as
+  `EXPECTED_VKEY_SHA256`. A host that swaps in a different
+  circuit (e.g. a v1.2 community-ceremony build) MUST update
+  the constant after regenerating the fingerprint.
 
-The verifier contract (§5.3.4) — proving system check, ceremony
-ID check, epoch freshness, nullifier single-use — is fully
-implemented and passes 6/6 conformance tests today.
+The trusted-setup transcript is committed at
+`circuits/aip-attest-v1.pots-transcript.txt`. See §2 below.
 
 ### 2. Ceremony: single-party / PENDING
 
 The `aip-pots-v1` ceremony (§5.3.3) is a **single-party**
-contribution at the time of the v1.1.0 release. The ceremony
-transcript is not yet published.
+contribution at the time of the v1.1.0 release. The transcript is
+published at `circuits/aip-attest-v1.pots-transcript.txt`. The
+trust model is: "the AIP module contributor performed the
+trusted setup, and you are trusting that contributor's good
+faith." This is consistent with how the Groth16
+`aip-attest-v1` zkey is produced, but it is not a community
+ceremony.
 
 A multi-party community Powers-of-Tau ceremony is the v1.2+
-follow-up. Until then, the trust model is: "the AIP module
-contributor performed the trusted setup, and you are trusting
-that contributor's good faith." This is consistent with how the
-Groth16 `aip-attest-v1` zkey is produced, but it is not a
-community ceremony.
+follow-up. The transcript is structured so the upgrade is
+mechanical — re-run Phase 1 with N>=2 participants, re-run Phase
+2 with the new PoT, update the pinned vkey hash.
 
 ### 3. Routing layer: interface only
 

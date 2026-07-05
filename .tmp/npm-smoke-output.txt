@@ -1,0 +1,33 @@
+﻿
+> @aip-protocol/aip@1.1.0 smoke
+> node scripts/smoke.mjs
+
+[36m@aip-protocol/aip smoke test[0m
+[90mpackage: C:\Users\liemi\aip-protocol[0m
+
+  [36m▸ 1. brand-neutrality[0m
+    [32m✓[0m src/ has no host-specific strings [90m(48ms)[0m
+
+  [36m▸ 2. handshake test (capability intersection)[0m
+    [32m✓[0m handshake.test.js passes 5/5 [90m(1212ms)[0m
+
+  [36m▸ 3. attestation test (ZK verifier)[0m
+    [32m✓[0m attestation.test.js passes 6/6 [90m(1234ms)[0m
+
+  [36m▸ 4. public API surface[0m
+    [32m✓[0m index.js exports AIP_VERSION [90m(353ms)[0m
+    [32m✓[0m index.js exports MESSAGE_TYPES, AUDIT_EVENT_TYPES, AIP_ERROR_CODES [90m(1ms)[0m
+    [32m✓[0m index.js exports createMessageEnvelope, verifyMessageEnvelope [90m(0ms)[0m
+    [32m✓[0m index.js exports writeAuditEntry, verifyChain [90m(0ms)[0m
+    [32m✓[0m index.js exports HandshakeStateMachine, generatePrincipalProof [90m(0ms)[0m
+    [32m✓[0m index.js exports OPALRunner, OPAL_PHASES [90m(0ms)[0m
+    [32m✓[0m index.js exports attest, verify_principal_attestation, setCircuitsDir [90m(0ms)[0m
+    [32m✓[0m index.js exports setDIDProvider, getDIDProvider, setDataStore, getDataStore [90m(0ms)[0m
+
+  [36m▸ 5. circuit artifacts[0m
+    [32m✓[0m circuits/aip-attest-v1.wasm present [90m(0ms)[0m
+    [32m✓[0m circuits/aip-attest-v1.zkey present [90m(0ms)[0m
+    [32m✓[0m circuits/aip-attest-v1.verification_key.json present [90m(0ms)[0m
+
+────────────────────────────────────────────────────────────
+[32m✓ 14/14 checks passed[0m [90m(2848ms)[0m

@@ -180,7 +180,7 @@ class NumberedCanvas(canvas.Canvas):
         page_num = self._pageNumber
         self.drawString(
             LEFT_MARGIN, 0.5 * inch,
-            "AIP v1.0.2"
+            "AIP v1.1.0"
         )
         self.drawCentredString(
             PAGE_WIDTH / 2.0, 0.5 * inch,
@@ -537,26 +537,58 @@ def build():
     title = "AIP: An Agent Interoperability Protocol"
     abstract = ""
     body_start = 0
+    h1_idx = None
     for idx, line in enumerate(md_lines):
         if re.match(r"^#\s+", line):
             title = re.sub(r"^#\s+", "", line).strip()
-            # Abstract is the next non-blank paragraph block
-            j = idx + 1
-            while j < len(md_lines) and not md_lines[j].strip():
-                j += 1
-            abstract_lines = []
-            while j < len(md_lines) and md_lines[j].strip() and \
-                    not re.match(r"^#{1,6}\s+", md_lines[j]) and \
-                    not md_lines[j].strip().startswith("```"):
-                abstract_lines.append(md_lines[j].strip())
-                j += 1
-            abstract = " ".join(abstract_lines)
-            body_start = j
+            h1_idx = idx
             break
+
+    # Look for an explicit `## Abstract` marker. If found, capture
+    # the text between it and the next H1/H2 as the cover abstract,
+    # and let the body start at that next heading (i.e. skip the
+    # `## Abstract` heading AND its paragraph in the body — the
+    # cover is the right place for the abstract on a signature-gated
+    # distribution PDF).
+    abstract_idx = None
+    if h1_idx is not None:
+        for idx in range(h1_idx + 1, len(md_lines)):
+            if re.match(r"^##\s+Abstract\s*$", md_lines[idx].strip()):
+                abstract_idx = idx
+                break
+
+    if abstract_idx is not None:
+        # Capture everything between `## Abstract` and the next H1/H2
+        j = abstract_idx + 1
+        while j < len(md_lines) and not md_lines[j].strip():
+            j += 1
+        abstract_lines = []
+        while j < len(md_lines) and md_lines[j].strip() and \
+                not re.match(r"^#{1,6}\s+", md_lines[j]) and \
+                not md_lines[j].strip().startswith("```"):
+            abstract_lines.append(md_lines[j].strip())
+            j += 1
+        abstract = " ".join(abstract_lines)
+        body_start = j
+    elif h1_idx is not None:
+        # Fallback: capture the first non-blank block after the H1
+        # (legacy behavior — only used if the markdown lacks the
+        # `## Abstract` marker).
+        j = h1_idx + 1
+        while j < len(md_lines) and not md_lines[j].strip():
+            j += 1
+        abstract_lines = []
+        while j < len(md_lines) and md_lines[j].strip() and \
+                not re.match(r"^#{1,6}\s+", md_lines[j]) and \
+                not md_lines[j].strip().startswith("```"):
+            abstract_lines.append(md_lines[j].strip())
+            j += 1
+        abstract = " ".join(abstract_lines)
+        body_start = j
 
     body_lines = md_lines[body_start:]
 
-    # Strip the trailing "References" / "AIP v1.0.2 — Specification ..."
+    # Strip the trailing "References" / "AIP v1.1.0 — Specification ..."
     # line and any other H1s that snuck in, plus the table-of-contents
     # block. The concise doc has a `## References` and a final asterisk
     # line; both should render as part of the body.
@@ -601,7 +633,7 @@ def build_cover_page(title, abstract):
 
     # Subtitle: version line
     flow.append(Paragraph(
-        "<b>Version 1.0.2</b> — 2026-07-02 — Concise Specification",
+        "<b>Version 1.1.0</b> — 2026-07-05 — Concise Specification",
         styles["Heading3"]))
     flow.append(Spacer(1, 0.15 * inch))
 
@@ -626,7 +658,7 @@ def build_cover_page(title, abstract):
         "written consent; (3) the Reviewer's review is on a goodwill "
         "basis and does not grant any license, trademark right, or "
         "expectation of compensation; (4) the Reference Implementation "
-        "is licensed separately under AGPL-3.0-or-later and the "
+        "is licensed separately under Apache License 2.0 and the "
         "Specification itself is licensed under CC BY 4.0, neither of "
         "which is altered by this acknowledgement; and (5) this signed "
         "acknowledgement creates a record of review but does not "
@@ -673,11 +705,18 @@ def build_cover_page(title, abstract):
         "modification will invalidate the signature, providing "
         "tamper-evidence for the Specification as reviewed.</i>",
         disclaimer))
-    flow.append(Spacer(1, 0.25 * inch))
+    flow.append(Spacer(1, 0.15 * inch))
 
-    # Abstract
-    flow.append(Paragraph("Abstract", styles["Heading1"]))
-    flow.append(Paragraph(abstract, body))
+    # Abstract — truncated to first 2 sentences for the cover.
+    # The full abstract is in the body of the markdown at §Abstract;
+    # the cover only needs a one-paragraph elevator pitch.
+    parts = abstract.split(". ")
+    if len(parts) >= 3:
+        cover_abstract = ". ".join(parts[:2]) + "."
+    else:
+        cover_abstract = abstract
+    flow.append(Paragraph("Abstract", styles["Heading2"]))
+    flow.append(Paragraph(md_inline_to_rl(cover_abstract), body))
 
     return flow
 

@@ -12,6 +12,10 @@ aip_nullifiers.json
 coverage/
 .nyc_output/
 
+# Circuit build artifacts (intermediate; rebuilt via `npm run rebuild-circuit`)
+circuits/build/
+circuits/*.ptau
+
 # OS
 .DS_Store
 Thumbs.db
