@@ -1,16 +1,15 @@
 # AIP — Agent Interoperability Protocol
 
-**Version:** 1.1.0 (whitepaper-aligned; spec↔code sync in progress)
+**Version:** 1.1.0
 **Status:** Normative (this document is the spec)
-**Last revised:** 2026-07-02
+**Last revised:** 2026-07-06
 
 > **v1.1.0 alignment note.** The canonical authority is the AIP
 > whitepaper (`docs/AIP-whitepaper.md` and its concise companion).
-> This spec is being updated section-by-section to track the
-> whitepaper; the whitepaper wins wherever the two disagree. The
-> v1.1.0 code in `src/` and the v1.1.0 test suite in `tests/`
-> are already aligned. See [`CHANGELOG.md`](../CHANGELOG.md) for
-> the per-section migration list.
+> The spec, the whitepaper, and the reference implementation
+> ship together at v1.1.0. The whitepaper wins wherever the
+> three disagree. See [`CHANGELOG.md`](../CHANGELOG.md) for the
+> per-section migration list from v1.0.x.
 
 This is the canonical specification of AIP, the inter-agent coordination
 protocol used by conformant implementations. Sections marked
@@ -169,7 +168,7 @@ JSON form (RFC 8785, JCS-style). Signatures use Ed25519 by default.
 ```
 MessageEnvelope = {
   envelopeId:        string,  // UUIDv7
-  aipVersion:        string,  // "1.0.2"
+  aipVersion:        string,  // "1.1.0"
   messageType:       enum,    // see §4.2
   from:              AgentDID,
   to:                AgentDID | AgentDID[],
@@ -242,10 +241,11 @@ A DID document contains:
 }
 ```
 
-### 5.3 Zero-knowledge attestation (use-once principal attestation) [NORMATIVE — v1.0.2 PIN]
+### 5.3 Zero-knowledge attestation (use-once principal attestation) [NORMATIVE]
 
-This section was underspecified in v1.0 ("Pedersen commitment over BN254"
-without naming a proving system). v1.0.2 pins the following profile.
+This section was underspecified in v1.0.0 ("Pedersen commitment over
+BN254" without naming a proving system). v1.1.0 pins the following
+profile.
 
 **5.3.1 Proving system.** AIP-compliant use-once principal attestations
 MUST use **Halo2** with the IPA-style polynomial commitment scheme, over
@@ -319,7 +319,7 @@ constrained transports MAY defer to a `LIGHTWEIGHT_HANDSHAKE` mode
 (§6.5) that uses signed attestations instead of ZK proofs. This is an
 interop fallback, not a privacy-equivalent alternative.
 
-**5.3.7 Permitted proving system variants [NORMATIVE — v1.0.2 ADD].**
+**5.3.7 Permitted proving system variants [NORMATIVE — v1.1.0 ADD].**
 The normative proving system is Halo2 / BN254 / IPA
 (`halo2-bn254-ipav1`). The following variants are permitted for
 implementations where Halo2 tooling is not yet mature:
@@ -414,7 +414,7 @@ implementations SHOULD prefer the ZKP mode when both peers support it.
 Sessions expire after `sessionTtl` seconds (default 24 hours). Agents
 MUST re-handshake to extend.
 
-### 6.7 Ack timing [NORMATIVE — v1.0.2 ADDITION]
+### 6.7 Ack timing [NORMATIVE — v1.1.0 ADDITION]
 
 When a peer receives a TASK, RESULT, or ERROR envelope, the recipient
 **MUST** send a `RESPOND_TO_ACKNOWLEDGE` envelope within
@@ -472,7 +472,7 @@ buildTaskEnvelopeBody({
 
 ### 7.2 Task types
 
-`RESEARCH`, `BUILD`, `REVIEW`, `DEPLOY`, `EVALUATE`, `EXECUTE` — type
+`RESEARCH`, `BUILD`, `REVIEW`, `DEPLOY`, `EVALUATE` — type
 registry is open; agents MUST reject unknown types with
 `AIP_ERR_015 UNKNOWN_TASK_TYPE`.
 
@@ -585,12 +585,13 @@ A failed verification emits **AIP_ERR_009 AUDIT_CHAIN_BROKEN**.
 
 ---
 
-## 11. Routing — NORMATIVE (promoted from §15.2 in v1.0.2) [NORMATIVE]
+## 11. Routing — NORMATIVE [NORMATIVE]
 
-This section was marked "planned for AIP 1.2" in v1.0. It is promoted
-to v1.0.2 normative because routing on data class is the strongest
-differentiation AIP offers against compliance frameworks (EU AI Act,
-state-level US privacy laws, enterprise review).
+This section was marked "planned for AIP 1.2" in v1.0.0. It was
+promoted to v1.0.2 normative and is the strongest differentiation
+AIP offers against compliance frameworks (EU AI Act, state-level
+US privacy laws, enterprise review). At v1.1.0 it is the
+canonical routing rule.
 
 ### 11.1 Data classes
 
@@ -715,7 +716,7 @@ If the intersection is empty, the responder returns
 OPAL (Open Protocol for Agent Loops) defines the canonical execution
 phases:
 
-`ORIENT → PLAN → EXECUTE → LEARN`
+`ORIENT → PLAN → ACT → LEARN`
 
 Agents MAY add domain-specific phases. The canonical four MUST be
 preserved for interop.
@@ -907,7 +908,79 @@ be from the registered registry.
 
 ## 17. Change log
 
-### 17.1 v1.0.2 (2026-07-02)
+### 17.1 v1.1.0 (2026-07-06)
+
+This is the public release that aligns the spec, the whitepaper,
+and the reference implementation on a single version. The
+v1.0.x line remains the immediate ancestor; the changes below
+are the delta from v1.0.2 → v1.1.0 plus the v1.0.2 fixes
+that v1.1.0 inherits.
+
+**Spec-level corrections.**
+
+- §aipVersion field on the MessageEnvelope (see §4.1): bumped
+  from `"1.0.2"` to `"1.1.0"`. Receivers MUST reject any
+  envelope whose `aipVersion` is not in the supported set;
+  v1.1.0 conformant implementations advertise `"1.1.0"` as the
+  current value.
+- §13.1 (OPAL phases): the canonical phases are
+  `ORIENT → PLAN → ACT → LEARN`. The previous `EXECUTE` label
+  was a vestige of the build/dispatch mental model bleeding
+  into the phase name. The `OPAL_PHASES` constant is updated
+  in lockstep. Domain-specific phase names MAY be added; the
+  canonical four MUST be preserved for interop.
+- §7.2 (Task types): `EXECUTE` removed from the registered
+  task-type list. The work-verb registry is now
+  `RESEARCH`, `BUILD`, `REVIEW`, `DEPLOY`, `EVALUATE`.
+  `EXECUTE` is the orchestrator's verb, not a task type.
+- §11 (Routing): the historical "promoted from §15.2 in
+  v1.0.2" note is now framed as a changelog entry; the
+  routing precedence is the canonical privacy rule at
+  v1.1.0.
+
+**Whitepaper and concise alignment.**
+
+- §1.4 (Relationship to adjacent protocols): the comparison
+  table and the carry-over-plus-everything-else paragraph
+  are the same shape they took in v1.0.2; v1.1.0 inherits
+  them.
+- §1.4, §2.4: brand-neutral rewrite of introduction and
+  ecosystem positioning, originally applied in v1.0.1 and
+  carried into v1.1.0 unchanged.
+- §10.1 of the concise whitepaper documents the
+  AGPL-3.0-or-later → Apache License 2.0 transition for
+  the reference implementation. The transition is a
+  v1.1.0 property; see the concise whitepaper for the
+  full reasoning.
+
+**Error registry additions (from v1.0.2, unchanged at v1.1.0).**
+
+- §16: registry expanded from 20 to 50+ codes. New codes
+  021–038, 040–050 covering capabilities, sessions, keys,
+  routing, consent, storage, and transport.
+- §16.10: codes 051 (`ENVELOPE_VERSION_NOT_SUPPORTED`) and
+  052 (`ENVELOPE_FRESHNESS_VIOLATION`) replace the v1.1.0
+  reuse of `AIP_ERR_020` for `aipVersion` mismatch and
+  `AIP_ERR_013` for `issuedAt` clock-skew. The legacy codes
+  retain their original semantics and are no longer reused
+  for envelope-freshness / version-failure conditions.
+
+**Audit event registry additions (from v1.0.2, unchanged at v1.1.0).**
+
+- §10.4: `CONVERSATION_MESSAGE` event type. Emitted by
+  `agentBus.send` and `agentBus.receive`. The `payload`
+  carries `direction`, `messageId`, `messageType`, peer
+  DID, and `correlationId` (when present).
+- §6.x of the reference implementation: the multi-agent
+  message bus documented as a reference implementation of
+  AIP §6 over a generic, in-process bus substrate.
+- §7.2: `beginPhase` / `endPhase` hook API on
+  `OPALRunner` for callers driving the cycle externally.
+
+### 17.2 v1.0.2 (2026-07-02)
+
+Historical. The fixes that landed in v1.0.2 are subsumed by
+v1.1.0; the entries below are preserved for attribution.
 
 - §1.4 (Relationship to adjacent protocols): added FIPA-ACL and ACP
   as separate rows in the comparison table; reframed the
@@ -917,80 +990,62 @@ be from the registered registry.
   and to describe a deployment in which ACP performatives are
   carried inside AIP envelopes.
 - §aipVersion field on the MessageEnvelope (see §4.1): bumped from
-  `"1.0.1"` to `"1.0.2"`. Receivers MUST continue to reject any
-  envelope whose `aipVersion` is not in the supported set, and
-  v1.0.2 conformant implementations advertise `"1.0.2"` as the
-  current value.
+  `"1.0.1"` to `"1.0.2"`.
+- §4.2: added `ACK` message type to the registry (was referenced in
+  §6.7 but missing from the message-type table).
+- §5.3: zero-knowledge attestation profile pinned — Halo2 / BN254
+  / `aip-attest-v1` family / `aip-pots-v1` ceremony / verifier
+  interface contract.
+- §5.3.7: Groth16 permitted-variant note — `groth16-bn254-v1`
+  accepted as a permitted variant when Halo2 tooling is not
+  mature. Wire envelope and nullifier format unchanged; only
+  proof object and verification key shape differ. Registries
+  for ceremonies and proving systems added.
+- §6.7: ack timing made normative — `T_ms = 1500`, exponential
+  backoff schedule, conformance-testable. Corrected the timeout
+  error code from `AIP_ERR_024 SESSION_RESUMPTION_TOKEN_INVALID`
+  (wrong context) to `AIP_ERR_047 TRANSPORT_TIMEOUT`.
+- §11: routing promoted from §15.2 to normative v1.0.2.
+  - §11.2: clarified that rule 2 (per-topic override) wins over
+    rule 3 (global mode), including a hybrid override forcing
+    cloud even when global mode is local.
+- §16: error code registry expanded from 20 to 50+ codes.
+- §16.6: wired attestation error codes 029–033 into the
+  registry.
+- v0.3 prototype: code 033 (`ATTESTATION_PUBLIC_INPUT_MISMATCH`)
+  is no longer reachable from the canonical verify path because
+  the Poseidon preimage binding is now enforced in-circuit.
+  Code 033 remains in the registry for interop partners who
+  may still implement an external cross-check, but the
+  reference impl does not raise it.
+- New informative appendix structure (`appendix-ike-implementation.md`,
+  `appendix-history.md`).
+- §6.x: documented the multi-agent message bus
+  (`aip/agentBus.js`) as a reference implementation of AIP §6.
+- §7.2: added the `beginPhase` / `endPhase` hook API on
+  `OPALRunner`.
+- §10.4: added `CONVERSATION_MESSAGE` to the audit event-type
+  registry.
+- §4.2: `OPAL_PHASES` constants (`ORIENT`, `PLAN`, `ACT`,
+  `LEARN`) referenced as a normative ordering in §7.2 are now
+  exposed as a typed constant from the OPALRunner primitive.
+  (Note: the `EXECUTE` label in earlier drafts of this entry
+  is superseded by the v1.1.0 correction to `ACT`.)
+- §8.2: documented the canonical handshake envelope flow when
+  driving the state machine from a product-specific workflow
+  orchestrator.
 
-### 17.2 v1.0.1 (2026-06-30)
+### 17.3 v1.0.1 (2026-06-30)
 
 - §1.4, §2.4: brand-neutral rewrite of introduction and ecosystem
   positioning (was Ike-branded in v1.0).
-- §5.3: pinned ZKP profile — Halo2 / BN254 / `aip-attest-v1` family /
-  `aip-pots-v1` ceremony / verifier interface contract.
-- §6.7: ack timing made normative — `T_ms = 1500`, exponential
-  backoff schedule, conformance-testable.
-- §11: routing promoted from §15.2 to normative v1.0.2.
-  - §11.2: clarified that rule 2 (per-topic override) wins over rule 3
-    (global mode), including a hybrid override forcing cloud even when
-    global mode is local.
-- §16: error code registry expanded from 20 to 50+ codes. New codes
-  021–038, 040–050 covering capabilities, sessions, keys, routing,
-  consent, storage, and transport.
-- §4.2: added `ACK` message type to the registry (was referenced in
-  §6.7 but missing from the message-type table).
-- §6.7: corrected the timeout error code from `AIP_ERR_024
-  SESSION_RESUMPTION_TOKEN_INVALID` (wrong context) to
-  `AIP_ERR_047 TRANSPORT_TIMEOUT`.
-- New informative appendix structure (`appendix-ike-implementation.md`,
-  `appendix-history.md`).
-- §5.3.7: Groth16 permitted-variant note — `groth16-bn254-v1` accepted
-  as a permitted variant when Halo2 tooling is not mature. Wire
-  envelope and nullifier format unchanged; only proof object and
-  verification key shape differ. Registries for ceremonies and
-  proving systems added.
-- §16.6: wired attestation error codes 029–033 into the registry
-  (PROOF_INVALID, NULLIFIER_REUSED, EPOCH_EXPIRED, CEREMONY_UNKNOWN,
-  PUBLIC_INPUT_MISMATCH).
-- v0.3 prototype: code 033 (`ATTESTATION_PUBLIC_INPUT_MISMATCH`) is
-  no longer reachable from the canonical verify path because the
-  Poseidon preimage binding is now enforced in-circuit. Code 033
-  remains in the registry for interop partners who may still
-  implement an external cross-check, but Ike's reference impl does
-  not raise it.
-- §6.x: documented the multi-agent message bus (`aip/agentBus.js`)
-  as a reference implementation of AIP §6 over a generic, in-process
-  bus substrate. Includes the in-memory ring + JSONL persistence
-  model, the per-`messageType` handler registry, and the
-  `request()` correlation primitive. Product-neutral — Ike's
-  reference workflow lives in `workflows/`, not `aip/`.
-- §7.2: added the `beginPhase` / `endPhase` hook API on
-  `OPALRunner` so callers driving the cycle externally (e.g. an
-  autonomous loop with its own domain-specific ORIENT/PLAN logic)
-  can still bind the phase boundaries to the AIP audit chain.
-- §10.4: added `CONVERSATION_MESSAGE` to the audit event-type
-  registry. Emitted by `agentBus.send` and `agentBus.receive`.
-  The `payload` carries `direction`, `messageId`, `messageType`,
-  peer DID, and `correlationId` (when present).
-- §4.2: `OPAL_PHASES` constants (`ORIENT`, `PLAN`, `EXECUTE`,
-  `LEARN`) referenced as a normative ordering in §7.2 are now
-  exposed as a typed constant from the OPALRunner primitive.
-- §8.2: documented the canonical handshake envelope flow when
-  driving the state machine from a product-specific workflow
-  orchestrator. The `bus.send` primitive is the recommended
-  carrier for HELLO/CAPABILITY/ACCEPT/REJECT envelopes so
-  they appear in the conversation log + the AIP audit chain
-  alongside the TASK/RESULT exchange. The
-  `HandshakeStateMachine.runLocal` path remains available
-  for callers that want the full state machine but don't need
-  the envelopes in the bus log.
 
-### 17.3 v1.0.0 (initial)
+### 17.4 v1.0.0 (initial)
 
 - Core envelope, handshake, audit, workflow.
 - Routing marked §15.2 "future".
-- ZKP profile specified as "Pedersen over BN254" without naming proving
-  system, circuit, or ceremony.
+- ZKP profile specified as "Pedersen over BN254" without naming
+  proving system, circuit, or ceremony.
 - 20 error codes.
 - 15 normative sections.
 

@@ -1,10 +1,10 @@
 # AIP: An Agent Interoperability Protocol
 
-**Version 1.0.2 — Normative Specification (Large Edition)**
-**Date:** 2026-07-02
+**Version 1.1.0 — Normative Specification (Large Edition)**
+**Date:** 2026-07-06
 **Status:** Specification
 **Specification license:** CC BY 4.0
-**Reference implementation license:** Apache License 2.0 (v1.0.2 was AGPL-3.0-or-later; changed at the v1.1.0 reframe — see the concise whitepaper §10.1 for the full reasoning)
+**Reference implementation license:** Apache License 2.0 (v1.0.x was AGPL-3.0-or-later; changed at the v1.1.0 reframe — see the concise whitepaper §10.1 for the full reasoning)
 
 ---
 
@@ -29,7 +29,7 @@ into a complete normative reference. Every field, every state
 transition, every error code, and every conformance test is
 specified here. A reader who needs the high-level overview should
 read the concise edition first; a reader who needs to implement
-the protocol should read this document and reference the [v1.0.2
+the protocol should read this document and reference the [v1.1.0
 implementation spec](aip-v1.0-spec.md) for the canonical machine-
 readable schemas.
 
@@ -262,7 +262,7 @@ itself and avoids a registry lookup for the most common case.
 The AgentDID document is a JSON object that declares the agent's
 public key, its capability vector, and lifecycle timestamps. It is
 resolvable through a local cache, the AIP DID registry, or a
-federated mesh (AIP 2.0). For v1.0.2, the resolution model is
+federated mesh (AIP 2.0). For v1.1.0, the resolution model is
 local-only: a peer registers another agent's DID in its local
 `peerRegistry` before initiating a handshake.
 
@@ -297,7 +297,7 @@ Field-by-field:
   - **`id`** — the key's DID-fragment identifier, of the form
     `<agent-did>#key-<n>`. The `n` is a positive integer that
     uniquely identifies the key within the agent's key set.
-  - **`type`** — the key type. v1.0.2 supports
+  - **`type`** — the key type. v1.1.0 supports
     `Ed25519VerificationKey2020` (normative). Implementations MAY
     also support `EcdsaSecp256k1VerificationKey2019` for
     interoperability with existing key infrastructures.
@@ -317,7 +317,7 @@ Field-by-field:
 
 A Hosted-DID form (where a third party holds the private key on
 the agent's behalf) is permitted in principle but is not in scope
-for v1.0.2. The local-only resolution model assumes the agent
+for v1.1.0. The local-only resolution model assumes the agent
 controls its own private key.
 
 ### 2.3 Trust in the capability claim
@@ -361,7 +361,7 @@ A **grace period** of 24 hours applies to in-flight sessions
 established under the old key. During the grace period, both the
 old and the new key are valid for **receiving** envelopes. Only
 the new key is valid for **signing** envelopes. The grace period
-is 24 hours for v1.0.2; the spec default is 30 days (the
+is 24 hours for v1.1.0; the spec default is 30 days (the
 implementation default is 24 hours, configurable via
 `AIP_KEY_ROTATION_GRACE_SECONDS`).
 
@@ -537,7 +537,7 @@ The session ID is the SHA-256 hash of the four values
 where:
 
 - The **initiator nonce** is a value the initiator generates and
-  includes in the offer (in v1.0.2, the offer's `envelopeId` is
+  includes in the offer (in v1.1.0, the offer's `envelopeId` is
   used as the initiator nonce for simplicity; future versions
   may add an explicit `initiatorNonce` field).
 - The **responder nonce** is the value returned in the REPLY.
@@ -626,7 +626,7 @@ normative:
 ```json
 {
   "envelopeId":  "0190f3a4-7c2e-7d1a-b3e9-1a4f5b6c7d8e",
-  "aipVersion":  "1.0.2",
+  "aipVersion":  "1.1.0",
   "messageType": "TASK",
   "from": "did:aip:RESEARCHER:nbvy3orkqwmcz7d2",
   "to":   "did:aip:REVIEWER:k7md9xa4pqrtznb8",
@@ -648,7 +648,7 @@ Field-by-field:
   envelope ID within a session is rejected with
   `DUPLICATE_MESSAGE_ID`.
 - **`aipVersion`** *(REQUIRED)* — the AIP protocol version of
-  the sender. v1.0.2 is `"1.0.2"`. Receivers MUST reject
+  the sender. v1.1.0 is `"1.1.0"`. Receivers MUST reject
   envelopes with an unsupported version with
   `VERSION_NOT_SUPPORTED`.
 - **`messageType`** *(REQUIRED)* — one of the 10 registered
@@ -750,7 +750,7 @@ referencing the original by `envelopeId`:
 ```json
 {
   "envelopeId":  "0190f3a4-7c2e-7d1a-b3e9-1a4f5b6c7d8e",
-  "aipVersion":  "1.0.2",
+  "aipVersion":  "1.1.0",
   "messageType": "ACK",
   "from": "did:aip:REVIEWER:k7md9xa4pqrtznb8",
   "to":   "did:aip:RESEARCHER:nbvy3orkqwmcz7d2",
@@ -818,11 +818,11 @@ the session are accepted, while duplicates are rejected.
 
 ### 4.7 Transport binding
 
-AIP v1.0.2 defines a normative binding over HTTPS with TLS 1.3
+AIP v1.1.0 defines a normative binding over HTTPS with TLS 1.3
 or higher. All normative conformance requirements in this
 specification apply to the HTTPS binding. A WebSocket binding
 is informative for streaming workflows and is planned for
-v1.0.3.
+v1.2.
 
 The HTTPS binding uses HTTP POST for all message exchanges,
 with the `Content-Type: application/aip+json` media type. The
@@ -865,9 +865,9 @@ TaskEnvelope:
   this in the RESULT.
 - **`taskType`** *(REQUIRED)* — the task's class. The registry
   includes `research`, `analyze`, `content`, `consult`,
-  `synthesize`, `delegate`, `build`, `review`, `deploy`,
-  `evaluate`, and `execute`. New types are added by minor version
-  bump. Unknown types are rejected with `UNKNOWN_TASK_TYPE`.
+  `synthesize`, `delegate`, `build`, `review`, `deploy`, and
+  `evaluate`. New types are added by minor version bump.
+  Unknown types are rejected with `UNKNOWN_TASK_TYPE`.
 - **`capabilityNeeded`** *(REQUIRED)* — a single capability
   identifier from the matched capability set of the session. The
   responder MUST reject TASKs whose `capabilityNeeded` is not
@@ -887,7 +887,7 @@ TaskEnvelope:
   principal's review queue before execution.
 - **`callbackEndpoint`** *(OPTIONAL, informative)* — an
   out-of-band callback URL the responder can use to push
-  intermediate results. v1.0.2 implementations SHOULD ignore
+  intermediate results. v1.1.0 implementations SHOULD ignore
   this and use the standard TASK/RESULT envelope flow.
 
 ### 5.2 The research payload
@@ -1141,7 +1141,7 @@ normative:
 Every entry's `previousHash` equals the prior entry's
 `entryHash`. The first entry in a session has `previousHash:
 null` (the chain's anchor). The chain is purely sequential; AIP
-v1.0.2 does not support branching or merge-points.
+v1.1.0 does not support branching or merge-points.
 
 ```
    ┌─────────────────────────────────────────────┐
@@ -1323,13 +1323,15 @@ The `aip-attest-v1` circuit family has the following structure:
 - **Public outputs:** `nullifier` (deterministic per
   `(principal_id_hash, epoch)`, unlinkable across epochs).
 
-The v1.0.2 reference implementation uses the
-`groth16-bn254-v1` proving system (snarkjs-compatible Groth16
-over BN254) as a permitted variant. The Halo2 / BN254 / IPA
-implementation is planned for v1.0.3. The wire envelope, public
+The v1.1.0 reference implementation supports both the
+normative Halo2 / BN254 / IPA system
+(`halo2-bn254-ipav1`) and the Groth16 permitted variant
+(`groth16-bn254-v1`). The wire envelope, public
 inputs, and nullifier format are unchanged across proving
 systems; only the proof object and verification key shape
-differ.
+differ. The Groth16 path is the recommended choice for
+implementations whose Halo2 toolchain is not yet production-
+ready; the Halo2 path is the canonical target.
 
 ### 7.4 Trusted setup and ceremony
 
@@ -1345,9 +1347,10 @@ phase-2-per-application setup:
 
 A prover MUST reference the ceremony by its identifier string in
 the attestation metadata. A verifier MUST reject any attestation
-whose ceremony ID is not in the registered list. The v1.0.2
-ceremony is single-party / PENDING; a community ceremony is
-planned for v1.0.3.
+whose ceremony ID is not in the registered list. The v1.1.0
+ceremony identifier is `aip-pots-v1`; the published transcript
+is the canonical record of the ceremony. A broader
+multi-contributor ceremony is planned for v1.2.
 
 ### 7.5 Routing precedence
 
@@ -1847,7 +1850,7 @@ token that the agent includes in its AgentDID document.
 
 The `aipVersion` field in every MessageEnvelope identifies the
 AIP protocol version of the sender. The version format is
-`MAJOR.MINOR.PATCH` (e.g., `"1.0.2"`). All three components are
+`MAJOR.MINOR.PATCH` (e.g., `"1.1.0"`). All three components are
 non-negative integers.
 
 - **MAJOR** — bumped on breaking changes to the wire protocol,
@@ -1936,7 +1939,7 @@ the attribution requirement.
 ### 12.2 Reference implementation license
 
 The reference implementation `@aip-protocol/aip` is published
-under the Apache License 2.0. (v1.0.2 was published under
+under the Apache License 2.0. (v1.0.x was published under
 AGPL-3.0-or-later; the license was changed to Apache 2.0 in
 the v1.1.0 reframe. The reasoning is set out in full in §10.1
 of the concise whitepaper at
@@ -1999,7 +2002,7 @@ purpose. The token format and issuance policy are defined in
 
 ## 13. The reference implementation
 
-The reference implementation of AIP v1.0.2 is the open-source
+The reference implementation of AIP v1.1.0 is the open-source
 package `@aip-protocol/aip`, distributed under
 Apache License 2.0. The package provides a JavaScript (ESM)
 implementation of the protocol suitable for Node.js 20+ and
@@ -2115,23 +2118,23 @@ import {
 The `DataStore` seam is a forward direction for routing all
 reads and writes through a host-supplied backend (e.g., a
 PostgreSQL audit log, a Redis nullifier set, an S3 blob store
-for the audit export). v1.0.2 ships with package-internal
-JSONL/JSON paths; future versions will route all reads and
-writes through `getDataStore()`.
+for the audit export). v1.1.0 ships with package-internal
+JSONL/JSON paths; v1.2 will route all reads and writes
+through `getDataStore()`.
 
-The seam is intentionally minimal in v1.0.2 — the audit log
+The seam is intentionally minimal in v1.1.0 — the audit log
 and the DID store use package-internal paths by default. A
 host that wants to use a different backend MAY implement the
 `DataStore` interface and register it via `setDataStore()`.
 
 ### 13.4 The peer registry
 
-The `peerRegistry` is a local-only resolver for v1.0.2. A peer
+The `peerRegistry` is a local-only resolver for v1.1.0. A peer
 registers another agent's DID in its local registry before
 initiating a handshake. The local registry caches resolved
 DIDs with a 5-second TTL.
 
-Wire-level peer discovery is a v1.0.3 follow-up. The
+Wire-level peer discovery is a v1.2 follow-up. The
 `aip-peer-discovery-v1` protocol will define a query/response
 mechanism for resolving DIDs across the federation, with
 optional gossip and DHT-based discovery in v2.0.
@@ -2161,7 +2164,7 @@ circuit artifacts. The smoke test runs 14 checks.
 
 ### 14.2 The compliance harness
 
-A separate compliance harness is planned for v1.0.3. The
+A separate compliance harness is planned for v1.2. The
 harness will be a self-contained binary that an AIP implementor
 can run against their agent endpoint:
 
@@ -2289,8 +2292,8 @@ specification and are the canonical machine-readable form.
 // Example: envelope.schema.json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aip-protocol.org/schemas/envelope-1.0.2.json",
-  "title": "AIP MessageEnvelope (v1.0.2)",
+  "$id": "https://aip-protocol.org/schemas/envelope-1.1.0.json",
+  "title": "AIP MessageEnvelope (v1.1.0)",
   "type": "object",
   "required": [
     "envelopeId", "aipVersion", "messageType",
@@ -2303,7 +2306,7 @@ specification and are the canonical machine-readable form.
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
       "description": "UUIDv7 string"
     },
-    "aipVersion": { "const": "1.0.2" },
+    "aipVersion": { "const": "1.1.0" },
     "messageType": {
       "enum": [
         "HANDSHAKE_OFFER", "HANDSHAKE_REPLY", "TASK", "RESULT",
@@ -2589,10 +2592,10 @@ SVG and PNG.
 6. J. Postel. *RFC 791: Internet Protocol.* IETF, 1981.
 7. T. Berners-Lee, R. Fielding, H. Frystyk. *RFC 1945:
    Hypertext Transfer Protocol — HTTP/1.0.* IETF, 1996.
-8. AIP. *AIP Concise Whitepaper (v1.0.2).* 2026-07-02.
+8. AIP. *AIP Concise Whitepaper (v1.1.0).* 2026-07-06.
    <https://github.com/aip-protocol/aip-protocol/blob/main/docs/AIP-whitepaper-concise.md>
 9. AIP. *Normative specification.*
-   `docs/aip-v1.0-spec.md`, v1.0.2.
+   `docs/aip-v1.0-spec.md`, v1.1.0.
 10. AIP. *Reference implementation.* `@aip-protocol/aip`,
     Apache License 2.0.
     <https://github.com/aip-protocol/aip-protocol>
@@ -2640,7 +2643,7 @@ SVG and PNG.
 
 ---
 
-*AIP v1.0.2 — Large Normative Specification — 2026-07-02*
+*AIP v1.1.0 — Large Normative Specification — 2026-07-06*
 *Note: the implementation license was changed from AGPL-3.0-or-later to Apache License 2.0 in the v1.1.0 reframe (2026-07-05). See the concise whitepaper §10.1 for the reasoning. The spec itself remains under CC BY 4.0.*
 *Specification licensed under CC BY 4.0.*
 *Reference implementation licensed under Apache License 2.0.*
