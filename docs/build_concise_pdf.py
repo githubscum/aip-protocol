@@ -235,6 +235,11 @@ def md_inline_to_rl(text):
     # Now re-allow our own tags (but the escape above already
     # converted any inline <...>). We work on patterns.
 
+    # The default reportlab fonts (Helvetica) do not include em dash
+    # glyphs in the standard encoding, so replace them with hyphens
+    # for clean PDF rendering. The markdown source keeps em dashes.
+    text = text.replace("—", "-")
+
     # Inline code
     text = re.sub(
         r"`([^`]+)`",
@@ -611,12 +616,6 @@ def build():
     doc = ConciseDoc(str(OUT))
     doc.build(story, canvasmaker=NumberedCanvas)
 
-    # Post-process: add an AcroForm with signature, date, name fields
-    # and a certification that locks content. reportlab does not
-    # expose a high-level signature API; we patch the PDF at the
-    # object level using a small overlay pass.
-    add_signature_form(str(OUT))
-
     print(f"Built: {OUT}  ({OUT.stat().st_size} bytes)")
 
 
@@ -633,7 +632,7 @@ def build_cover_page(title, abstract):
 
     # Subtitle: version line
     flow.append(Paragraph(
-        "<b>Version 1.1.0</b> — 2026-07-05 — Concise Specification",
+        "<b>Version 1.1.0</b> - 2026-07-06 - Public Specification (Concise)",
         styles["Heading3"]))
     flow.append(Spacer(1, 0.15 * inch))
 
@@ -642,70 +641,45 @@ def build_cover_page(title, abstract):
         "<font color='#555555'>Document Number: "
         "IKE-SPEC-AIP-002 (concise)</font>",
         caption))
-    flow.append(Spacer(1, 0.4 * inch))
-
-    # ── Reviewer Acknowledgement Box ──
-    flow.append(Paragraph("REVIEWER ACKNOWLEDGEMENT", styles["Heading2"]))
-    flow.append(Spacer(1, 0.05 * inch))
-
-    nda_text = (
-        "This document is distributed for review under the following terms. "
-        "By signing below, the Reviewer acknowledges and agrees that "
-        "(1) this Specification is a pre-release draft and is subject to "
-        "change without notice; (2) the Reviewer will treat the content "
-        "as confidential and will not redistribute, republish, or "
-        "summarize the Specification in any public forum without prior "
-        "written consent; (3) the Reviewer's review is on a goodwill "
-        "basis and does not grant any license, trademark right, or "
-        "expectation of compensation; (4) the Reference Implementation "
-        "is licensed separately under Apache License 2.0 and the "
-        "Specification itself is licensed under CC BY 4.0, neither of "
-        "which is altered by this acknowledgement; and (5) this signed "
-        "acknowledgement creates a record of review but does not "
-        "constitute a binding agreement between the parties. The Reviewer "
-        "may submit comments, corrections, and errata to the AIP "
-        "maintainers and is encouraged to do so."
-    )
-    flow.append(Paragraph(nda_text, disclaimer))
-    flow.append(Spacer(1, 0.25 * inch))
-
-    # ── Form fields (rendered as a 2-row table; the form widgets
-    #    are placed in the post-process pass at the same y as
-    #    the row underline so the input line and field line up).
-    form_table_data = [
-        ["Printed name:", ""],
-        ["Signature:",    ""],
-    ]
-    form_table = Table(
-        form_table_data,
-        colWidths=[1.5 * inch, 5.0 * inch],
-        rowHeights=[0.5 * inch] * len(form_table_data),
-    )
-    form_table.setStyle(TableStyle([
-        ("FONT", (0, 0), (-1, -1), "Helvetica", 10),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        # Underline at the BOTTOM of the input column (col 1)
-        ("LINEBELOW", (1, 0), (1, 0), 0.5, colors.HexColor("#888888")),
-        ("LINEBELOW", (1, 1), (1, 1), 0.5, colors.HexColor("#888888")),
-        ("TEXTCOLOR", (0, 0), (0, -1), colors.HexColor("#333333")),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-    ]))
-    flow.append(form_table)
-
     flow.append(Spacer(1, 0.3 * inch))
 
-    # Footnote / signature-pad instruction
-    flow.append(Paragraph(
-        "<i>Click the signature field above to sign this document with "
-        "your PDF reader's signature tool. Once signed, the signature "
-        "embeds a hash of the document body — any subsequent "
-        "modification will invalidate the signature, providing "
-        "tamper-evidence for the Specification as reviewed.</i>",
-        disclaimer))
-    flow.append(Spacer(1, 0.15 * inch))
+    # ── Publication notice ──
+    flow.append(Paragraph("PUBLIC SPECIFICATION", styles["Heading2"]))
+    flow.append(Spacer(1, 0.05 * inch))
+
+    pub_text = (
+        "This document is openly published for review, implementation, "
+        "and citation. The specification is licensed under CC BY 4.0. "
+        "The reference implementation is licensed under Apache License 2.0. "
+        "No signature, NDA, or confidentiality undertaking is required to "
+        "read, share, or build against this document."
+    )
+    flow.append(Paragraph(pub_text, disclaimer))
+    flow.append(Spacer(1, 0.25 * inch))
+
+    # ── License box ──
+    license_data = [
+        ["Specification", "CC BY 4.0"],
+        ["Reference implementation", "Apache License 2.0"],
+    ]
+    license_table = Table(
+        license_data,
+        colWidths=[2.0 * inch, 4.5 * inch],
+        rowHeights=[0.35 * inch] * len(license_data),
+    )
+    license_table.setStyle(TableStyle([
+        ("FONT", (0, 0), (-1, -1), "Helvetica", 9),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f6f6f6")),
+        ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor("#f6f6f6")),
+        ("TEXTCOLOR", (0, 0), (-1, -1), colors.HexColor("#333333")),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+    ]))
+    flow.append(license_table)
+
+    flow.append(Spacer(1, 0.3 * inch))
 
     # Abstract — truncated to first 2 sentences for the cover.
     # The full abstract is in the body of the markdown at §Abstract;
