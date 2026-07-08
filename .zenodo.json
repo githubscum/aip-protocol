@@ -1,0 +1,44 @@
+{
+  "title": "AIP v1.1.0: Privacy-first audit protocol for autonomous agents",
+  "description": "A wire-level protocol for autonomous software agents: signed, hash-chained audit logs, capability-based handshakes, use-once ZK attestation. v1.1.0 specification.",
+  "creators": [
+    {
+      "name": "Isaac Liem",
+      "orcid": "0009-0006-2476-1615"
+    }
+  ],
+  "keywords": [
+    "autonomous agents",
+    "audit log",
+    "privacy",
+    "interoperability",
+    "protocol",
+    "ed25519",
+    "zero-knowledge",
+    "hash chain",
+    "selective disclosure"
+  ],
+  "license": "Apache-2.0",
+  "upload_type": "software",
+  "publication_date": "2026-07-08",
+  "version": "1.1.0",
+  "language": "eng",
+  "access_right": "open",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/githubscum/aip-protocol",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/githubscum/aip-protocol/tree/v1.1.0",
+      "relation": "isIdenticalTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://ikeanalytics.com/articles/aip-by-aip-proof-of-build/",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    }
+  ]
+}

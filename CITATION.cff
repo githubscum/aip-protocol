@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: |
+  If you use this software in your research, please cite it using the
+  metadata from the .zenodo.json file at the root of this repository.
+  A version-specific DOI is minted by Zenodo for each GitHub release;
+  the DOI for v1.1.0 will be added to RELEASE-NOTES-v1.1.0.md and
+  README.md after the Zenodo deposit is published.
+title: AIP v1.1.0 — Privacy-first audit protocol for autonomous agents
+type: software
+version: 1.1.0
+date-released: 2026-07-08
+license: Apache-2.0
+repository-code: https://github.com/githubscum/aip-protocol
+url: https://ikeanalytics.com/articles/aip-by-aip-proof-of-build/
+keywords:
+  - autonomous agents
+  - audit log
+  - privacy
+  - interoperability
+  - protocol
+  - ed25519
+  - zero-knowledge
+  - hash chain
+  - selective disclosure
+authors:
+  - family-names: Liem
+    given-names: Isaac
+    orcid: https://orcid.org/0009-0006-2476-1615
