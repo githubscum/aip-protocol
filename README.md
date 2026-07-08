@@ -237,3 +237,31 @@ attestation, §6 handshake & session lifecycle, §7 task envelopes, §8
 result envelopes, §9 error envelopes, §10 audit log, §11 routing,
 §12 trust levels & capability vectors, §13 workflow & OPAL, §14 key
 management, §15 conformance, §16 error code registry, §17 change log.
+
+## Citation
+
+If you use AIP in a paper, product, or downstream project, please cite
+the v1.1.0 release. Each GitHub release gets a Zenodo DOI; the v1.1.0
+DOI is below.
+
+```bibtex
+@software{aip_v1_1_0,
+  author    = {Liem, Isaac},
+  orcid     = {0009-0006-2476-1615},
+  title     = {{AIP v1.1.0: Privacy-first audit protocol for autonomous agents}},
+  version   = {1.1.0},
+  month     = jul,
+  year      = 2026,
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.21267380},
+  url       = {https://zenodo.org/records/21267380},
+  note      = {Reference implementation of the Agent Interoperability
+               Protocol. Wire-level primitives: did:aip identifiers,
+               Ed25519 signing, hash-chained signed audit log,
+               capability-based handshake, use-once ZK attestation.}
+}
+```
+
+DOI badge:
+
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21267380.svg)](https://doi.org/10.5281/zenodo.21267380)

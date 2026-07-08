@@ -411,6 +411,8 @@ If you are new to AIP, read in this order:
   distribute. Patent grant included.
 - **Author:** Isaac Liem
   ([ORCID 0009-0006-2476-1615](https://orcid.org/0009-0006-2476-1615)).
+- **v1.1.0 reference implementation (archived):** DOI
+  [10.5281/zenodo.21267380](https://zenodo.org/records/21267380).
 - **Contributions:** See `CONTRIBUTING.md`. The protocol is the
   artifact; the reference implementation is the canonical expression
   of the protocol's intent. Disagreements about intent get resolved

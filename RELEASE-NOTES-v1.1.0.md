@@ -185,6 +185,14 @@ neutrality of the implementation is what makes the open-source
 nature of the protocol credible  -  any host, any deployment, any
 founder can use these primitives without leaking their identity.
 
+**Cite this release:**
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21267380.svg)](https://doi.org/10.5281/zenodo.21267380)
+
+The v1.1.0 reference implementation is archived on Zenodo as
+[10.5281/zenodo.21267380](https://zenodo.org/records/21267380).
+Each GitHub release gets its own DOI; v1.0.1's DOI is on the
+v1.0.1 release page.
+
 ## Security
 
 Vulnerability disclosure: see `SECURITY.md`. Please do not file
