@@ -1,6 +1,6 @@
-# AIP: An Agent Interoperability Protocol
+﻿# AIP: An Agent Interoperability Protocol
 
-**Version 1.1.0 — 2026-07-06**
+**Version 1.1.0  -  2026-07-06**
 **Status:** Public Specification
 
 ## Abstract
@@ -38,9 +38,9 @@ record of what they did.
 
 AIP addresses the second gap before the first. The protocol's
 centerpiece is the **audit chain**: a per-host JSONL file in
-which every state-changing action an agent takes — every
+which every state-changing action an agent takes  -  every
 handshake, every task, every result, every error, every
-routing decision, every key rotation — is recorded as a signed
+routing decision, every key rotation  -  is recorded as a signed
 entry whose hash links to the prior entry in the same session.
 A third party that obtains a copy of the file can verify the
 chain, and only the chain, with no help from the agent that
@@ -98,7 +98,7 @@ operations: find the `LIST_ENTRY_WRITTEN` entry, follow the
 did not have to be there. **The log is the receipt. The math
 is the witness.**
 
-A third party — a partner, a regulator, a future you — does
+A third party  -  a partner, a regulator, a future you  -  does
 not have to run the assistant to verify the chain. The third
 party imports `verifyChain(sessionId)`, points it at the JSONL
 file, and the verification function walks the chain, checks
@@ -143,7 +143,7 @@ AIP is **not**:
   (routing precedence, "personal forces local") do real work,
   but they constrain a single layer of the stack. The trust
   root for a personal agent is the user's local machine,
-  hardware key, and session authorization — AIP is the
+  hardware key, and session authorization  -  AIP is the
   receipts layer that sits between those roots and the rest
   of the world, producing a verifiable, portable trail of
   what happened.
@@ -156,7 +156,7 @@ AIP is the envelope-and-attestation layer. A2A, MCP, ACP, and
 OAuth are adjacent layers (agent discovery, model-to-tool
 integration, agent conversation semantics, and HTTP
 authorization respectively). The two are complementary, not
-competing — a reasonable deployment uses A2A discovery to
+competing  -  a reasonable deployment uses A2A discovery to
 bootstrap an AIP session, exposes MCP tools through an
 AIP-gated channel, carries ACP-style performatives as the
 envelope body, and authorizes the result via an OAuth-issued
@@ -178,7 +178,7 @@ bearer token.
 AIP, and the honest way to describe the relationship is
 *carry-over plus everything else*. Both AIP and ACP start from
 the same observation that an agent message is not just a
-payload — it has a *type* (a performative in the FIPA
+payload  -  it has a *type* (a performative in the FIPA
 tradition, a `messageType` in AIP) that the other side is
 expected to handle. AIP carries forward that performative
 vocabulary and adds what ACP left to the application: Ed25519
@@ -199,11 +199,11 @@ request.
 A conformant AIP deployment has five layers. From the bottom
 up: transport, identity, the lightweight handshake, the
 envelope exchange, and the audit chain that records it all.
-A sixth layer — the routing precedence rule — sits across the
+A sixth layer  -  the routing precedence rule  -  sits across the
 envelope exchange and decides where the envelope physically
 goes.
 
-### 5.1 Identity — every agent has a DID
+### 5.1 Identity  -  every agent has a DID
 
 Every AIP-conformant agent is identified by a W3C-style
 Decentralized Identifier of the form
@@ -221,12 +221,12 @@ The AgentDID document is a JSON object that declares the
 agent's public key, its **capability vector** (the list of
 task classes the agent claims to be able to perform), and
 lifecycle timestamps. The capability vector is the agent's
-self-claim — a declaration, not an attestation. AIP does not
+self-claim  -  a declaration, not an attestation. AIP does not
 verify the claim beyond checking that the agent signed for
 it; whether the agent performs the capability *well* is
 outside the protocol's scope.
 
-### 5.2 The lightweight handshake — the default path
+### 5.2 The lightweight handshake  -  the default path
 
 Before any task is exchanged, the two agents run a two-
 message handshake. The default is the **lightweight** variant,
@@ -265,16 +265,16 @@ cross-epoch unlinkability of the principal and is described in
 
 The handshake does three things and only three things:
 
-- It **proves the responder's identity** — the responder
+- It **proves the responder's identity**  -  the responder
   signed the offer with the Ed25519 key in its AgentDID
   document, and that key is not on a revocation list.
-- It **establishes the capability surface** — the responder's
+- It **establishes the capability surface**  -  the responder's
   REPLY enumerates the intersection of the initiator's
   `requestedCaps` and the responder's self-declared
   `capabilityVector`. That intersection is the session's
   effective capability surface; any TASK outside the surface
   is rejected.
-- It **anchors the audit chain** — a `SESSION_OPEN` entry is
+- It **anchors the audit chain**  -  a `SESSION_OPEN` entry is
   written, and a `sessionId` is bound to the handshake
   nonces.
 
@@ -297,7 +297,7 @@ solved.
 Every AIP message is wrapped in a MessageEnvelope. The
 envelope is the wire contract; nothing else is. Each envelope
 carries an `aipVersion` field (currently `"1.1.0"`), a
-`messageType` (one of ten registered types — see §7), a
+`messageType` (one of ten registered types  -  see §7), a
 `from` and `to`, a `sessionId`, an `issuedAt` and `expiresAt`,
 a `body` (type-specific), and a `signature` field that is
 Ed25519 over the canonical JSON of the envelope minus the
@@ -372,14 +372,14 @@ precedence in order. The first rule that matches wins.
 
 Every routing decision MUST emit a `ROUTING_DECISION` audit
 entry. A privacy guarantee that is not visible in the audit
-log is not a guarantee — the structural rule only holds if
+log is not a guarantee  -  the structural rule only holds if
 its enforcement is in the chain.
 
-### 5.5 The ZK variant — optional, for cross-epoch unlinkability
+### 5.5 The ZK variant  -  optional, for cross-epoch unlinkability
 
-For sessions that need **cross-epoch unlinkability** —
+For sessions that need **cross-epoch unlinkability**  - 
 meaning the verifier must not be able to correlate two
-sessions as belonging to the same human principal — the
+sessions as belonging to the same human principal  -  the
 lightweight `principalClaim` in the `HANDSHAKE_OFFER` can
 be replaced with a zero-knowledge proof. The proof is
 constructed over the BN254 scalar field, with the
@@ -423,7 +423,7 @@ and is sufficient for personal-assistant workflows where
 the principal is the user themselves and cross-session
 linkability is desirable.
 
-### 5.6 OPAL — the canonical orchestrator loop
+### 5.6 OPAL  -  the canonical orchestrator loop
 
 For multi-step, multi-agent work, AIP defines a
 WorkflowEnvelope: a directed acyclic graph of TaskEnvelopes
@@ -516,8 +516,8 @@ paper at Core level.
   stacks that ship it are the ones whose license reviews
   pass.
 - **The implementation is downstream; the spec is the
-  moat.** If a competing implementation — under any license,
-  including a commercial one — is wire-compatible with the
+  moat.** If a competing implementation  -  under any license,
+  including a commercial one  -  is wire-compatible with the
   spec, the protocol is still AIP and the spec is still the
   canonical reference. Other implementations can ship under
   any license their authors choose, including AGPL, BSL,
@@ -638,4 +638,4 @@ deployment.
 
 ---
 
-*AIP v1.1.0 — Public Specification — 2026-07-06*
+*AIP v1.1.0  -  Public Specification  -  2026-07-06*

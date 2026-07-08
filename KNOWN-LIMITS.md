@@ -1,11 +1,11 @@
-# Known v1.1.0 limits
+﻿# Known v1.1.0 limits
 
 This document enumerates what is and is not in scope for the
 **v1.1.0** release of `@aip-protocol/aip`. Reading it is the fastest
 way to set expectations for what the package can and cannot do
 today.
 
-## v1.1.0 — what's new vs v1.0.1
+## v1.1.0  -  what's new vs v1.0.1
 
 v1.1.0 is a **wire-breaking** alignment pass that adopts the
 canonical AIP whitepaper. See [`CHANGELOG.md`](CHANGELOG.md) for
@@ -54,44 +54,44 @@ the per-section migration list. The headline:
 
 ## In scope (working today)
 
-- **§4 Message envelope** — construction, signing (Ed25519),
+- **§4 Message envelope**  -  construction, signing (Ed25519),
   verification, timestamp bounds (`REJECT_PAST_MS`,
   `REJECT_FUTURE_MS`), `expiresAt` enforcement, duplicate-
   envelopeId detection, `previousHash` chain validation.
-- **§6 Handshake and session lifecycle** — HANDSHAKE_OFFER →
+- **§6 Handshake and session lifecycle**  -  HANDSHAKE_OFFER →
   HANDSHAKE_REPLY (decision = "accept" | "reject"), capability
   intersection gate, session resumption via `resumeSessionId`,
   explicit `CLOSED` state, `LIGHTWEIGHT` flag (the JWT-style
   fallback itself is a v1.2 follow-up; v1.1.0 only plumbs the
   flag).
-- **§5 Identity and attestation** — `did:aip:<AGENT_TYPE>:<base32>`
+- **§5 Identity and attestation**  -  `did:aip:<AGENT_TYPE>:<base32>`
   identifiers, Ed25519 verification keys
   (`Ed25519VerificationKey2020`), W3C `verificationMethod`,
   capability vectors, key-rotation envelopes with 30-day grace.
-- **§7–§9 Task, result, error envelopes** — construction helpers
+- **§7–§9 Task, result, error envelopes**  -  construction helpers
   for each, with the §16 error code registry in
   `AIP_ERROR_CODES`.
-- **§10 Audit log** — hash-chained signed JSONL; verifiable via
+- **§10 Audit log**  -  hash-chained signed JSONL; verifiable via
   `verifyChain()` (tolerates v1.0.1 entries);
   per-event retention classes (`AUDIT_RETENTION_DAYS`).
-- **§11 Routing** — interface contract defined; a `ROUTING_DECISION`
+- **§11 Routing**  -  interface contract defined; a `ROUTING_DECISION`
   envelope type exists. A production routing layer is a v1.2
   follow-up.
-- **§12 Trust levels and capability vectors** — `TRUST_LEVELS`
+- **§12 Trust levels and capability vectors**  -  `TRUST_LEVELS`
   (numeric `0..3`), `TRUST_LEVEL_NAMES` (legacy), `AGENT_CAPABILITIES`,
   `capabilitiesFor(agentType)`, `AGENT_TYPE_REGISTRY`.
-- **§13 Workflow and OPAL** — `OPALRunner`, `OPAL_PHASES` exported
+- **§13 Workflow and OPAL**  -  `OPALRunner`, `OPAL_PHASES` exported
   from `src/index.js`.
-- **§14 Key management** — `KEY_ROTATION` envelope type
+- **§14 Key management**  -  `KEY_ROTATION` envelope type
   registered; 30-day rotation grace per spec §14.2.
-- **§15 Conformance** — 24 unit tests + 14 smoke checks pass
+- **§15 Conformance**  -  24 unit tests + 14 smoke checks pass
   on every merge to `main`.
-- **§16 Error code registry** — 50 codes registered as named
+- **§16 Error code registry**  -  50 codes registered as named
   constants.
 
 ## Out of scope (v1.1.0)
 
-### 1. Proving system: Groth16 (permitted variant) — circuit is real
+### 1. Proving system: Groth16 (permitted variant)  -  circuit is real
 
 The normative proving system per spec §5.3.1 is **Halo2 / BN254 /
 IPA** (`halo2-bn254-ipav1`). The v1.1.0 implementation uses
@@ -104,7 +104,7 @@ variant** per §5.3.7. The bundled circuit is a real
 - In-circuit constraints:
   - `commitmentRoot === Poseidon(principalId, nonce, epoch)`
   - `nullifier      === Poseidon(principalId, epoch)`
-- The verifier contract (§5.3.4 — proving-system check, ceremony
+- The verifier contract (§5.3.4  -  proving-system check, ceremony
   ID check, epoch freshness, nullifier single-use) is fully
   implemented and passes 6/6 conformance tests today.
 - The vkey file's SHA-256 is pinned in `src/attestation.js` as
@@ -128,7 +128,7 @@ ceremony.
 
 A multi-party community Powers-of-Tau ceremony is the v1.2+
 follow-up. The transcript is structured so the upgrade is
-mechanical — re-run Phase 1 with N>=2 participants, re-run Phase
+mechanical  -  re-run Phase 1 with N>=2 participants, re-run Phase
 2 with the new PoT, update the pinned vkey hash.
 
 ### 3. Routing layer: interface only
@@ -164,11 +164,11 @@ resolution protocol end-to-end is a v1.2 follow-up; v1.1.0's
 
 ## Versioning
 
-- **MAJOR** — breaking changes to the wire protocol or the
+- **MAJOR**  -  breaking changes to the wire protocol or the
   `MESSAGE_TYPES` / `AIP_ERROR_CODES` registries.
-- **MINOR** — additive non-breaking changes (new envelope types,
+- **MINOR**  -  additive non-breaking changes (new envelope types,
   new §16 codes).
-- **PATCH** — documentation, refactors, test additions, and
+- **PATCH**  -  documentation, refactors, test additions, and
   conformance fixes that do not change the wire protocol.
 
 ## How to read this if you are a host maintainer

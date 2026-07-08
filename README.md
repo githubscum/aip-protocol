@@ -1,4 +1,4 @@
-# @aip-protocol/aip
+﻿# @aip-protocol/aip
 
 > **Status:** v1.1.0 (wire-breaking alignment with the AIP whitepaper).
 > The whitepaper is canonical. Anything tagged `NORMATIVE` in
@@ -21,7 +21,7 @@ The AIP module is **brand-neutral at the contract level**: it refuses
 to construct a DID, sign an envelope, or write an audit entry until
 the host application supplies a [`DIDProvider`](#didprovider) at
 startup. The brand-neutrality of the implementation is what makes the
-open-source protocol credible — any host, any deployment, any
+open-source protocol credible  -  any host, any deployment, any
 founder can use these primitives without leaking their identity.
 
 ---
@@ -185,7 +185,7 @@ will route all reads/writes through `getDataStore()`.
 The `aip-attest-v1` circuit (spec §5.3) ships as a real Poseidon-
 Merkle-in-circuit with 3 public inputs (`commitmentRoot`,
 `nullifier`, `epoch`) and 2 private inputs (`principalId`,
-`nonce`). Both hashes are constrained in-circuit — the verifier
+`nonce`). Both hashes are constrained in-circuit  -  the verifier
 needs only the Groth16 proof check, not an external Poseidon
 re-computation. The trusted-setup transcript is at
 [`circuits/aip-attest-v1.pots-transcript.txt`](circuits/aip-attest-v1.pots-transcript.txt).
@@ -214,23 +214,23 @@ re-run the trusted setup; see `package.json`.
 ## Test
 
 ```bash
-npm test      # node:test — 24 cases (8 envelope + 5 audit + 5 handshake + 6 attestation)
+npm test      # node:test  -  24 cases (8 envelope + 5 audit + 5 handshake + 6 attestation)
 npm run smoke # brand-neutrality + barrel-export + smoke
 ```
 
 ## License
 
-**Apache License 2.0** — see [`LICENSE`](LICENSE).
+**Apache License 2.0**  -  see [`LICENSE`](LICENSE).
 
 ## Spec
 
-- [`docs/aip-v1.0-spec.md`](docs/aip-v1.0-spec.md) — the
+- [`docs/aip-v1.0-spec.md`](docs/aip-v1.0-spec.md)  -  the
   authoritative protocol specification (v1.0.1, normative).
-- [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md) — what is and is not in scope
+- [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md)  -  what is and is not in scope
   for v1.1.0.
-- [`SECURITY.md`](SECURITY.md) — vulnerability disclosure policy.
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to propose changes.
-- [`CHANGELOG.md`](CHANGELOG.md) — per-release changes.
+- [`SECURITY.md`](SECURITY.md)  -  vulnerability disclosure policy.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md)  -  how to propose changes.
+- [`CHANGELOG.md`](CHANGELOG.md)  -  per-release changes.
 
 Spec sections: §3 conventions, §4 message envelope, §5 identity &
 attestation, §6 handshake & session lifecycle, §7 task envelopes, §8

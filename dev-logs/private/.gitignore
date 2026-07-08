@@ -1,0 +1,5 @@
+# Everything in this directory is private to the author. Never commit.
+*
+!.gitignore
+!README.md
+!sessions/.gitkeep

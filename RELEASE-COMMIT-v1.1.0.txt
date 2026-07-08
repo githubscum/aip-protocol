@@ -1,0 +1,43 @@
+﻿# AIP v1.1.0  -  release commit message
+
+Use this message for:
+
+  git tag -s v1.1.0 <commit-sha>
+  git push origin v1.1.0
+  gh release create v1.1.0 --title "v1.1.0  -  AIP for AIP" --notes-file RELEASE-NOTES-v1.1.0.md
+
+# ─── git tag annotation (signed tag message) ──────────────────────────
+
+v1.1.0  -  AIP for AIP
+
+First public release of the Agent Interoperability Protocol as a
+standalone, brand-neutral, open-source module. v1.1.0 aligns the
+reference implementation to the canonical AIP whitepaper, ships
+a real aip-attest-v1 Poseidon-Merkle-in-circuit, and re-licenses
+the reference implementation from AGPL-3.0-or-later to Apache
+License 2.0 with an explicit patent grant.
+
+The protocol used to claim itself: dev-logs/ implements AIP's
+selective-disclosure pattern (private log + public projection,
+same key, no cryptographic link) and the v1.1.0 release artifacts
+are OpenTimestamps-anchored to the Bitcoin blockchain.
+
+Tested: npm test 24/24, npm run smoke 14/14, dev-logs verify green.
+
+See RELEASE-NOTES-v1.1.0.md for the full release notes,
+CHANGELOG.md for the wire-by-wire diff, and docs/AIP-LAUNCH.md
+for the v1.2 roadmap.
+
+Signed by Isaac Liem <isaac@aip-protocol.local>
+ORCID: 0009-0006-2476-1615 (https://orcid.org/0009-0006-2476-1615)
+
+# ─── gh release create command ────────────────────────────────────────
+
+gh release create v1.1.0 \
+  --title "v1.1.0  -  AIP for AIP" \
+  --notes-file RELEASE-NOTES-v1.1.0.md \
+  --target main
+
+# ─── or: just the GitHub release body (paste into the web form) ────────
+
+Use the full contents of RELEASE-NOTES-v1.1.0.md as the release body.

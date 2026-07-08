@@ -1,0 +1,22 @@
+# Public log session files are COMMITTED.
+#
+# The public log is the source of truth for the development timeline
+# (the curated subset of the private log; see ../SELECTIVE-DISCLOSURE.md).
+# Each entry is signed and hash-chained, so the file is committed
+# verbatim — never edited by hand.
+#
+# What is committed here:
+#   - sessions/*.jsonl  (one file per session, append-only)
+#
+# What is NEVER committed:
+#   - reissue working files
+#   - any document references outside the PUBLIC_ALLOWED_ARTIFACT_REFS
+#     allowlist in scripts/dev-timeline.mjs (the script refuses to
+#     write such entries to the public log)
+#
+# To regenerate after a regression: delete sessions/*.jsonl (except
+# .gitkeep) and re-run `npm run dev-logs:timeline`. The chain will
+# start fresh from a new SESSION_OPEN.
+#
+# Do NOT commit a session file whose chain anchor is broken. Run
+# `npm run dev-logs:verify` first.

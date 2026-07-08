@@ -49,14 +49,25 @@ import { getDIDProvider } from './didProvider.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_LOG_PATH = path.join(__dirname, '..', 'aip_audit.jsonl');
-const LOG_PATH = process.env.AIP_AUDIT_LOG_PATH || DEFAULT_LOG_PATH;
+// Read the env var at *write* time, not at module-load time. This lets
+// hosts (and the dev-logs scaffold) redirect the log path per-call
+// without re-importing the module. Returns the env var's value if set,
+// otherwise the package default. (Why a function: an IIFE evaluates
+// once at module load, which is the bug we're fixing.)
+function currentLogPath() {
+  return process.env.AIP_AUDIT_LOG_PATH || DEFAULT_LOG_PATH;
+}
 const DEFAULT_DID_STORE = path.join(__dirname, '..', 'aip_dids.json');
 const DID_STORE_PATH = process.env.AIP_DIDS_PATH || DEFAULT_DID_STORE;
 
 // In-memory index of the latest entry per session, for hash chaining.
+// Keyed by the current log file path; the same sessionId in a
+// different log file is treated as a separate chain.
 const _latestPerSession = new Map(); // sessionId → AuditEntry (last written)
+const _latestPerPath = new Map();    // sessionId → logPath (last seen for this sessionId)
 
 let _indexRebuilt = false;
+let _indexedPath = null;
 
 // ──────────────────────────────────────────────────────────────────────────
 // JSDoc TYPEDEFS (AIP §10.1 v1.1.0)
@@ -84,7 +95,7 @@ let _indexRebuilt = false;
 
 function loadEntries() {
   try {
-    const raw = fs.readFileSync(LOG_PATH, 'utf8');
+    const raw = fs.readFileSync(currentLogPath(), 'utf8');
     return raw
       .split('\n')
       .filter(line => line.trim().length > 0)
@@ -101,19 +112,24 @@ function loadEntries() {
 }
 
 function rebuildIndex() {
-  if (_indexRebuilt) return;
+  const path = currentLogPath();
+  if (_indexRebuilt && _indexedPath === path) return;
   const entries = loadEntries();
+  _latestPerSession.clear();
+  _latestPerPath.clear();
   for (const entry of entries) {
     if (!entry.sessionId) continue;
     _latestPerSession.set(entry.sessionId, entry);
+    _latestPerPath.set(entry.sessionId, path);
   }
   _indexRebuilt = true;
+  _indexedPath = path;
 }
 
 function appendLine(line) {
-  const dir = path.dirname(LOG_PATH);
+  const dir = path.dirname(currentLogPath());
   fs.mkdirSync(dir, { recursive: true });
-  fs.appendFileSync(LOG_PATH, line + '\n', 'utf8');
+  fs.appendFileSync(currentLogPath(), line + '\n', 'utf8');
 }
 
 function loadDIDStore() {

@@ -1,0 +1,16 @@
+{
+  "did": "did:aip:aip:gfglihhknmlweoax7lybikogbm",
+  "controller": {
+    "id": "did:aip:aip:gfglihhknmlweoax7lybikogbm",
+    "type": "Ed25519VerificationKey2020",
+    "publicKeyMultibase": "z7QE96d0tSmYH0ERRLE4XsYYjJU-o19OW_x6464E5MVRTvw"
+  },
+  "created": "2026-07-08T14:47:11.127Z",
+  "updated": "2026-07-08T14:47:11.127Z",
+  "proof": {
+    "type": "Ed25519Signature2020",
+    "verificationMethod": "did:aip:aip:gfglihhknmlweoax7lybikogbm#controller",
+    "created": "2026-07-08T14:47:11.127Z",
+    "proofValue": "nzXZGCsjjUstJBT_95r2O1ppDqHKonWNB3qRi5O_CuQTMMD6Vbz2PKU7JhYaVqkGQZjBwch-6Y35pvIB4JGgAA"
+  }
+}

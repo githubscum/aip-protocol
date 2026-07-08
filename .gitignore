@@ -24,3 +24,11 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# dev-logs: the dev-logs/private/ directory is gitignored by its own .gitignore.
+# The public log session files are committed selectively; the .gitignore
+# inside public/sessions/ handles that. The private key in dev-logs/keys/
+# is also gitignored by its own .gitignore. No top-level entry needed.
+
+# OpenTimestamps proof files (the .ots are committed; the .pending are not)
+*.ots.pending

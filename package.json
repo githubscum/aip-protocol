@@ -24,7 +24,13 @@
   "scripts": {
     "test": "node --test --test-force-exit tests/*.test.js",
     "smoke": "node scripts/smoke.mjs",
-    "rebuild-circuit": "node scripts/rebuild-circuit.mjs"
+    "rebuild-circuit": "node scripts/rebuild-circuit.mjs",
+    "dev-logs:init-keys": "node dev-logs/scripts/init-keys.mjs",
+    "dev-logs:init": "node dev-logs/scripts/init-logs.mjs",
+    "dev-logs:append": "node dev-logs/scripts/append.mjs",
+    "dev-logs:reissue": "node dev-logs/scripts/reissue.mjs",
+    "dev-logs:verify": "node dev-logs/scripts/verify.mjs",
+    "dev-logs:timeline": "node dev-logs/scripts/dev-timeline.mjs"
   },
   "dependencies": {
     "circomlibjs": "^0.1.7",
