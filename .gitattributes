@@ -1,0 +1,10 @@
+# Normalize line endings for source/text files; check them out as LF everywhere.
+* text=auto eol=lf
+
+# Hash-pinned ZK circuit artifacts — verified against a fixed SHA-256 (see
+# EXPECTED_VKEY_SHA256 in src/attestation.js). CRLF conversion on Windows
+# checkout corrupts these bytes and breaks proof verification, so they must
+# be treated as opaque binary and never normalized.
+circuits/aip-attest-v1.verification_key.json -text
+circuits/aip-attest-v1.wasm -text
+circuits/aip-attest-v1.zkey -text
